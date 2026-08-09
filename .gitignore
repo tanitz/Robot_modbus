@@ -1,0 +1,22 @@
+# ROS 2 colcon build artifacts
+/build/
+/install/
+/log/
+src/log/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Runtime logs / recorded motion data
+/motion_logs/
+
+# Upstream dependencies (cloned separately, see src/upstream_deps.repos)
+/src/moveit_task_constructor/
+/src/pick_ik/
+
+# Editor / OS
+.vscode/
+*.swp
+.DS_Store

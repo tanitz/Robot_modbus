@@ -1,0 +1,404 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- This URDF was automatically created by SolidWorks to URDF Exporter! Originally created by Stephen Brawner (brawner@gmail.com) 
+     Commit Version: 1.6.0-4-g7f85cfe  Build Version: 1.6.7995.38578
+     For more information, please see http://wiki.ros.org/sw_urdf_exporter -->
+<robot
+  name="robot_mitsu_szgh_2">
+
+  <!-- Anchor to world so RViz has a fixed root frame (real-robot base is fixed) -->
+  <link name="world" />
+  <joint name="world_joint" type="fixed">
+    <parent link="world" />
+    <child link="base_link" />
+    <origin xyz="0 0 0" rpy="0 0 0" />
+  </joint>
+
+  <link
+    name="base_link">
+    <inertial>
+      <origin
+        xyz="-0.0670779134782587 4.16576738388925E-07 0.0898014055431882"
+        rpy="0 0 0" />
+      <mass
+        value="0.00290217001271148" />
+      <inertia
+        ixx="7.98791160085125E-08"
+        ixy="-2.8155851753392E-14"
+        ixz="-1.63436504215204E-20"
+        iyy="7.99059624531923E-08"
+        iyz="1.42757463072867E-20"
+        izz="1.52699109924674E-07" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://robot_mitsu_description/meshes/base_link.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="1 0.8 0 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://robot_mitsu_description/meshes/base_link.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <link
+    name="link1">
+    <inertial>
+      <origin
+        xyz="0.163324055333692 -0.157979562098214 0.67948119009929"
+        rpy="0 0 0" />
+      <mass
+        value="10.6120946389428" />
+      <inertia
+        ixx="0.746523285032247"
+        ixy="0.0102220778820548"
+        ixz="0.0415631685118823"
+        iyy="0.764121428137607"
+        iyz="-0.0385145017973344"
+        izz="0.0526714266271837" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://robot_mitsu_description/meshes/link1.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="1 0.8 0 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://robot_mitsu_description/meshes/link1.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="joint1"
+    type="revolute">
+    <origin
+      xyz="0 0 0.148000000010719"
+      rpy="0 0 0" />
+    <parent
+      link="base_link" />
+    <child
+      link="link1" />
+    <axis
+      xyz="0 0 1" />
+    <limit
+      lower="-3.2289"
+      upper="3.2289"
+      effort="100"
+      velocity="1" />
+  </joint>
+  <link
+    name="link2">
+    <inertial>
+      <origin
+        xyz="6.78165741007097E-05 -0.0384922405197961 0.310725489338772"
+        rpy="0 0 0" />
+      <mass
+        value="10.1551789939312" />
+      <inertia
+        ixx="0.534889541805931"
+        ixy="-8.0466716823864E-06"
+        ixz="4.96160944851172E-05"
+        iyy="0.551920126851579"
+        iyz="0.00209777602922013"
+        izz="0.0310548032339019" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://robot_mitsu_description/meshes/link2.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="1 0.8 0 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://robot_mitsu_description/meshes/link2.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="joint2"
+    type="revolute">
+    <origin
+      xyz="0.16991309382056 -0.125999999922741 0.34230640760585"
+      rpy="0 0 0" />
+    <parent
+      link="link1" />
+    <child
+      link="link2" />
+    <axis
+      xyz="0 1 0" />
+    <limit
+      lower="-1.3265"
+      upper="1.0472"
+      effort="100"
+      velocity="1" />
+  </joint>
+  <link
+    name="link3">
+    <inertial>
+      <origin
+        xyz="-0.121742772173899 0.10803345151632 -0.106849767885424"
+        rpy="0 0 0" />
+      <mass
+        value="0.0229533327361655" />
+      <inertia
+        ixx="3.90018858950953E-05"
+        ixy="-3.93722905206033E-06"
+        ixz="-9.64055091171299E-07"
+        iyy="8.33367681478072E-05"
+        iyz="2.64682885541865E-06"
+        izz="0.000122106982501434" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://robot_mitsu_description/meshes/link3.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="1 0.8 0 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://robot_mitsu_description/meshes/link3.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="joint3"
+    type="revolute">
+    <origin
+      xyz="8.69061351584377E-05 0 0.654193592278932"
+      rpy="0 0 0" />
+    <parent
+      link="link2" />
+    <child
+      link="link3" />
+    <axis
+      xyz="0 1 0" />
+    <limit
+      lower="-3.8397"
+      upper="2.6180"
+      effort="100"
+      velocity="1" />
+  </joint>
+  <link
+    name="link4">
+    <inertial>
+      <origin
+        xyz="-0.000160844628831851 9.14200621260786E-05 0.0166631205735559"
+        rpy="0 0 0" />
+      <mass
+        value="0.334836798297791" />
+      <inertia
+        ixx="0.000401093761978499"
+        ixy="1.68029577804274E-09"
+        ixz="-3.60537298070795E-18"
+        iyy="0.000401051039899503"
+        iyz="1.22532039805941E-13"
+        izz="0.000772686848383465" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://robot_mitsu_description/meshes/link4.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="1 0.8 0 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://robot_mitsu_description/meshes/link4.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="joint4"
+    type="revolute">
+    <origin
+      xyz="-0.156024062332761 0.113000688896784 0.14900000003733"
+      rpy="0 0 3.14159265358979" />
+    <parent
+      link="link3" />
+    <child
+      link="link4" />
+    <axis
+      xyz="0 0 -1" />
+    <limit
+      lower="-6.2832"
+      upper="6.2832"
+      effort="100"
+      velocity="1" />
+  </joint>
+  <link
+    name="link5">
+    <inertial>
+      <origin
+        xyz="-0.000270982150649319 2.6529378363907E-06 -0.0647956490875299"
+        rpy="0 0 0" />
+      <mass
+        value="0.00820950664972436" />
+      <inertia
+        ixx="4.36779535845127E-06"
+        ixy="-9.49155032998815E-10"
+        ixz="2.40259110011314E-08"
+        iyy="5.99331082723431E-06"
+        iyz="2.437889269925E-10"
+        izz="1.02520928712762E-05" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://robot_mitsu_description/meshes/link5.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="1 0.8 0 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://robot_mitsu_description/meshes/link5.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="joint5"
+    type="revolute">
+    <origin
+      xyz="-2.40623327667673E-05 0 0.523500000000046"
+      rpy="0 0 3.14159265358979" />
+    <parent
+      link="link4" />
+    <child
+      link="link5" />
+    <axis
+      xyz="0 1 0" />
+    <limit
+      lower="-2.1817"
+      upper="2.1817"
+      effort="100"
+      velocity="1" />
+  </joint>
+  <link
+    name="link6">
+    <inertial>
+      <origin
+        xyz="-2.38928409144364E-05 7.47548034653323E-06 -0.00519581857593754"
+        rpy="0 0 0" />
+      <mass
+        value="0.0880029806357504" />
+      <inertia
+        ixx="4.68744338856943E-05"
+        ixy="-5.18730662625757E-17"
+        ixz="1.57349523113337E-07"
+        iyy="4.68737834016412E-05"
+        iyz="-1.25495464976203E-14"
+        izz="8.49360115276409E-05" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://robot_mitsu_description/meshes/link6.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="1 0.8 0 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://robot_mitsu_description/meshes/link6.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="joint6"
+    type="revolute">
+    <origin
+      xyz="0.00047575302220583 0 0.114499011632724"
+      rpy="0 0 0" />
+    <parent
+      link="link5" />
+    <child
+      link="link6" />
+    <axis
+      xyz="-0.00413397182272212 0 -0.999991455101977" />
+    <limit
+      lower="-6.2832"
+      upper="6.2832"
+      effort="100"
+      velocity="1" />
+  </joint>
+</robot>

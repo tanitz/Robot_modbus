@@ -1,0 +1,25 @@
+moveit_setup_assistant_config:
+  urdf:
+    package: robot_mitsu_description
+    relative_path: urdf/robot_mitsu_szgh_2.urdf
+  srdf:
+    relative_path: config/robot_mitsu_szgh_2.srdf
+  package_settings:
+    author_name: Phukrit
+    author_email: tanitz.asd@gmail.com
+    generated_timestamp: 1783000753
+  control_xacro:
+    command:
+      - position
+    state:
+      - position
+      - velocity
+  modified_urdf:
+    xacros:
+      - control_xacro
+  control_xacro:
+    command:
+      - position
+    state:
+      - position
+      - velocity

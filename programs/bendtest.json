@@ -1,0 +1,525 @@
+{
+ "version": 21,
+ "steps": [
+  {
+   "type": "LABEL",
+   "name": "LBL8",
+   "joints": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "euler": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "speed": 50,
+   "delay_ms": 1000,
+   "target": "L8",
+   "io_index": 0,
+   "io_state": true,
+   "timeout_ms": 5000,
+   "offset": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "bend_angle": 0.0,
+   "point_ref": "",
+   "off_pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "off_rot": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "off_frame": "world",
+   "repeat": 1,
+   "var_index": 0,
+   "var_op": "=",
+   "var_value": 0,
+   "if_src": "input",
+   "cmp_op": ">"
+  },
+  {
+   "type": "MOVEJ",
+   "name": "P005",
+   "joints": [
+    0.00017453292519943296,
+    0.6063273821428301,
+    1.3374458058032546,
+    -0.0020943951023931952,
+    -1.938188134339703,
+    0.28466320100027515
+   ],
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "euler": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "speed": 50,
+   "delay_ms": 1000,
+   "target": "",
+   "io_index": 0,
+   "io_state": true,
+   "timeout_ms": 5000,
+   "offset": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "bend_angle": 0.0,
+   "point_ref": "homeBend",
+   "off_pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "off_rot": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "off_frame": "world",
+   "repeat": 1,
+   "var_index": 0,
+   "var_op": "=",
+   "var_value": 0,
+   "if_src": "input",
+   "cmp_op": ">"
+  },
+  {
+   "type": "DELAY",
+   "name": "D004",
+   "joints": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "euler": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "speed": 50,
+   "delay_ms": 100,
+   "target": "",
+   "io_index": 0,
+   "io_state": true,
+   "timeout_ms": 5000,
+   "offset": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "bend_angle": 0.0,
+   "point_ref": "",
+   "off_pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "off_rot": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "off_frame": "world",
+   "repeat": 1,
+   "var_index": 0,
+   "var_op": "=",
+   "var_value": 0,
+   "if_src": "input",
+   "cmp_op": ">"
+  },
+  {
+   "type": "BEND",
+   "name": "B002",
+   "joints": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "euler": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "speed": 100,
+   "delay_ms": 1000,
+   "target": "",
+   "io_index": 0,
+   "io_state": true,
+   "timeout_ms": 5000,
+   "offset": [
+    0.4,
+    0.0,
+    0.14
+   ],
+   "bend_angle": 0.7853981633974483,
+   "point_ref": "",
+   "off_pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "off_rot": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "off_frame": "world",
+   "repeat": 1,
+   "var_index": 0,
+   "var_op": "=",
+   "var_value": 0,
+   "if_src": "input",
+   "cmp_op": ">"
+  },
+  {
+   "type": "DELAY",
+   "name": "D003",
+   "joints": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "euler": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "speed": 50,
+   "delay_ms": 100,
+   "target": "",
+   "io_index": 0,
+   "io_state": true,
+   "timeout_ms": 5000,
+   "offset": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "bend_angle": 0.0,
+   "point_ref": "",
+   "off_pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "off_rot": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "off_frame": "world",
+   "repeat": 1,
+   "var_index": 0,
+   "var_op": "=",
+   "var_value": 0,
+   "if_src": "input",
+   "cmp_op": ">"
+  },
+  {
+   "type": "BEND",
+   "name": "B005",
+   "joints": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "euler": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "speed": 100,
+   "delay_ms": 1000,
+   "target": "",
+   "io_index": 0,
+   "io_state": true,
+   "timeout_ms": 5000,
+   "offset": [
+    0.4,
+    0.0,
+    0.14
+   ],
+   "bend_angle": -0.7853981633974483,
+   "point_ref": "",
+   "off_pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "off_rot": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "off_frame": "world",
+   "repeat": 1,
+   "var_index": 0,
+   "var_op": "=",
+   "var_value": 0,
+   "if_src": "input",
+   "cmp_op": ">"
+  },
+  {
+   "type": "DELAY",
+   "name": "D007",
+   "joints": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "euler": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "speed": 50,
+   "delay_ms": 100,
+   "target": "",
+   "io_index": 0,
+   "io_state": true,
+   "timeout_ms": 5000,
+   "offset": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "bend_angle": 0.0,
+   "point_ref": "",
+   "off_pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "off_rot": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "off_frame": "world",
+   "repeat": 1,
+   "var_index": 0,
+   "var_op": "=",
+   "var_value": 0,
+   "if_src": "input",
+   "cmp_op": ">"
+  },
+  {
+   "type": "CALL",
+   "name": "CALL10",
+   "joints": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "euler": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "speed": 50,
+   "delay_ms": 1000,
+   "target": "P1-2",
+   "io_index": 0,
+   "io_state": true,
+   "timeout_ms": 5000,
+   "offset": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "bend_angle": 0.0,
+   "point_ref": "",
+   "off_pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "off_rot": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "off_frame": "world",
+   "repeat": 2,
+   "var_index": 0,
+   "var_op": "=",
+   "var_value": 0,
+   "if_src": "input",
+   "cmp_op": ">"
+  },
+  {
+   "type": "SET_VAR",
+   "name": "SET10",
+   "joints": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "euler": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "speed": 50,
+   "delay_ms": 1000,
+   "target": "",
+   "io_index": 0,
+   "io_state": true,
+   "timeout_ms": 5000,
+   "offset": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "bend_angle": 0.0,
+   "point_ref": "",
+   "off_pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "off_rot": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "off_frame": "world",
+   "repeat": 1,
+   "var_index": 0,
+   "var_op": "+=",
+   "var_value": 1,
+   "if_src": "input",
+   "cmp_op": ">"
+  },
+  {
+   "type": "JUMP",
+   "name": "JMP9",
+   "joints": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "euler": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "speed": 50,
+   "delay_ms": 1000,
+   "target": "L8",
+   "io_index": 0,
+   "io_state": true,
+   "timeout_ms": 5000,
+   "offset": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "bend_angle": 0.0,
+   "point_ref": "",
+   "off_pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "off_rot": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "off_frame": "world",
+   "repeat": 1,
+   "var_index": 0,
+   "var_op": "=",
+   "var_value": 0,
+   "if_src": "input",
+   "cmp_op": ">"
+  }
+ ]
+}

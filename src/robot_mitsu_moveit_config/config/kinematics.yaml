@@ -1,0 +1,16 @@
+arm_group:
+  kinematics_solver: pick_ik/PickIkPlugin
+  kinematics_solver_search_resolution: 0.001
+  # 0.05 -> 0.2 (2026-07-13): pick_ik in `mode: local` is time-budgeted, so
+  # IK success depends on CPU headroom - two production stops (L005 fraction
+  # 62% and 12%, motion_20260711_133404/_170613) happened exactly when the
+  # per-waypoint solve time degraded ~20x under load and the 0.05 s budget
+  # ran out mid-line. 0.2 s only slows the rare hard waypoint, not the
+  # common case (healthy solves are ~0.5 ms). Retest /compute_cartesian_path
+  # after ANY change in this file (pick_ik config has broken it before).
+  kinematics_solver_timeout: 0.2
+  position_only_ik: false
+  mode: local
+  position_scale: 1.0
+  rotation_scale: 1.0
+  cost_threshold: 0.001 

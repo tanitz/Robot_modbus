@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>robot_mitsu — Program Flow</title>
+<style>
+  html, body { margin: 0; padding: 0; }
+  :root {
+    --bg:        #e9edf2;
+    --surface:   #ffffff;
+    --surface-2: #f3f6f9;
+    --ink:       #182231;
+    --muted:     #5b6879;
+    --faint:     #8492a2;
+    --border:    #d3dbe4;
+    --rail:      #c3ccd7;
+
+    --jog:    #b0700a;  --jog-tint:    #fbf1de;
+    --cart:   #1a5fa8;  --cart-tint:   #e5eef8;
+    --follow: #24704e;  --follow-tint: #e1f0e8;
+    --ct:     #6a49af;  --ct-tint:     #ece5f7;
+    --plc:    #b0343a;  --plc-tint:    #fae6e7;
+
+    --mono: ui-monospace, "Cascadia Code", "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Thai", "Helvetica Neue", Arial, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:        #0e141c;
+      --surface:   #161d27;
+      --surface-2: #1b2530;
+      --ink:       #e6ecf3;
+      --muted:     #94a2b3;
+      --faint:     #6a7889;
+      --border:    #29343f;
+      --rail:      #33404d;
+
+      --jog:    #e2a63c;  --jog-tint:    #2a2314;
+      --cart:   #5aa2e6;  --cart-tint:   #12212f;
+      --follow: #4fc088;  --follow-tint: #112519;
+      --ct:     #ab8ce2;  --ct-tint:     #1e1830;
+      --plc:    #e46a70;  --plc-tint:    #2a1618;
+    }
+  }
+  :root[data-theme="light"] {
+    --bg:#e9edf2; --surface:#ffffff; --surface-2:#f3f6f9; --ink:#182231;
+    --muted:#5b6879; --faint:#8492a2; --border:#d3dbe4; --rail:#c3ccd7;
+    --jog:#b0700a; --jog-tint:#fbf1de; --cart:#1a5fa8; --cart-tint:#e5eef8;
+    --follow:#24704e; --follow-tint:#e1f0e8; --ct:#6a49af; --ct-tint:#ece5f7;
+    --plc:#b0343a; --plc-tint:#fae6e7;
+  }
+  :root[data-theme="dark"] {
+    --bg:#0e141c; --surface:#161d27; --surface-2:#1b2530; --ink:#e6ecf3;
+    --muted:#94a2b3; --faint:#6a7889; --border:#29343f; --rail:#33404d;
+    --jog:#e2a63c; --jog-tint:#2a2314; --cart:#5aa2e6; --cart-tint:#12212f;
+    --follow:#4fc088; --follow-tint:#112519; --ct:#ab8ce2; --ct-tint:#1e1830;
+    --plc:#e46a70; --plc-tint:#2a1618;
+  }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  .wrap {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    line-height: 1.5;
+    min-height: 100vh;
+    padding: clamp(18px, 4vw, 48px) clamp(14px, 4vw, 40px) 64px;
+  }
+  .inner { max-width: 1220px; margin: 0 auto; }
+
+  /* ---- header ---- */
+  header { margin-bottom: 30px; }
+  .eyebrow {
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: .18em;
+    text-transform: uppercase;
+    color: var(--faint);
+    margin: 0 0 10px;
+  }
+  h1 {
+    font-size: clamp(26px, 4.4vw, 40px);
+    line-height: 1.08;
+    letter-spacing: -0.02em;
+    margin: 0 0 12px;
+    text-wrap: balance;
+    font-weight: 750;
+  }
+  h1 .mono { font-family: var(--mono); font-weight: 650; font-size: .82em; }
+  .lede {
+    max-width: 68ch;
+    color: var(--muted);
+    font-size: clamp(14.5px, 1.7vw, 16px);
+    margin: 0;
+  }
+
+  /* ---- thread legend ---- */
+  .threads {
+    display: flex; flex-wrap: wrap; gap: 8px;
+    margin-top: 20px;
+  }
+  .thread {
+    font-family: var(--mono); font-size: 12px;
+    padding: 6px 11px; border-radius: 6px;
+    background: var(--surface); border: 1px solid var(--border);
+    color: var(--muted);
+    display: inline-flex; align-items: center; gap: 7px;
+  }
+  .thread b { color: var(--ink); font-weight: 650; }
+  .thread .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+
+  /* ---- section labels ---- */
+  .band-label {
+    font-family: var(--mono); font-size: 11.5px; letter-spacing: .16em;
+    text-transform: uppercase; color: var(--faint);
+    margin: 34px 0 14px; display: flex; align-items: center; gap: 12px;
+  }
+  .band-label::after {
+    content:""; flex:1; height:1px; background: var(--border);
+  }
+
+  /* ---- lanes grid ---- */
+  .lanes {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+  }
+  @media (max-width: 1080px) { .lanes { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+  @media (max-width: 620px)  { .lanes { grid-template-columns: 1fr; } }
+
+  .lane {
+    --c: var(--muted); --c-tint: var(--surface-2);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-top: 3px solid var(--c);
+    border-radius: 12px;
+    padding: 16px 16px 18px;
+    display: flex; flex-direction: column;
+  }
+  .lane.jog    { --c: var(--jog);    --c-tint: var(--jog-tint); }
+  .lane.cart   { --c: var(--cart);   --c-tint: var(--cart-tint); }
+  .lane.follow { --c: var(--follow); --c-tint: var(--follow-tint); }
+  .lane.ct     { --c: var(--ct);     --c-tint: var(--ct-tint); }
+
+  .lane-head { margin-bottom: 4px; }
+  .lane-tag {
+    font-family: var(--mono); font-size: 11px; letter-spacing: .12em;
+    text-transform: uppercase; color: var(--c); font-weight: 650;
+  }
+  .lane-title {
+    font-size: 16.5px; font-weight: 700; margin: 3px 0 4px;
+    letter-spacing: -0.01em; line-height: 1.2;
+  }
+  .lane-trigger {
+    font-size: 12.5px; color: var(--muted);
+    background: var(--c-tint); border-radius: 7px;
+    padding: 7px 9px; margin-bottom: 6px;
+  }
+  .lane-trigger b { color: var(--ink); font-weight: 650; }
+
+  /* ---- steps as a rail timeline ---- */
+  .steps { position: relative; margin: 10px 0 0; padding: 2px 0 0 26px; list-style: none; }
+  .steps::before {
+    content:""; position: absolute; left: 9px; top: 6px; bottom: 14px;
+    width: 2px; background: var(--rail);
+    background: linear-gradient(var(--c), var(--rail) 88%);
+  }
+  .step { position: relative; padding: 0 0 14px; }
+  .step:last-child { padding-bottom: 0; }
+  .step .n {
+    position: absolute; left: -26px; top: -1px;
+    width: 20px; height: 20px; border-radius: 50%;
+    background: var(--surface); border: 2px solid var(--c);
+    color: var(--c); font-family: var(--mono); font-size: 10.5px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+    z-index: 1;
+  }
+  .step p { margin: 0; font-size: 13px; color: var(--ink); }
+  .step p .k { font-family: var(--mono); font-weight: 600; color: var(--c);
+               font-size: 12.5px; }
+  .step p .note { color: var(--muted); }
+  .ref {
+    display: inline-block; font-family: var(--mono); font-size: 10.5px;
+    color: var(--faint); margin-top: 3px;
+  }
+
+  .lane-out {
+    margin-top: 12px; padding: 9px 11px; border-radius: 8px;
+    background: var(--c-tint); border: 1px dashed var(--c);
+    font-size: 12.5px; color: var(--ink); font-weight: 600;
+    display: flex; align-items: flex-start; gap: 8px;
+  }
+  .lane-out .arw { color: var(--c); font-weight: 800; flex: none; }
+
+  /* ---- converge / stream / plc full-width bands ---- */
+  .converge {
+    text-align: center; color: var(--faint); font-family: var(--mono);
+    font-size: 12px; letter-spacing: .1em; margin: 18px 0 6px;
+  }
+
+  .band {
+    border-radius: 12px; border: 1px solid var(--border);
+    padding: 16px 18px; background: var(--surface);
+  }
+  .band.stream {
+    border-left: 3px solid var(--follow);
+    position: relative; overflow: hidden;
+  }
+  .band.stream .pulse {
+    position:absolute; left:0; top:0; bottom:0; width:34%;
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--follow) 9%, transparent), transparent);
+    animation: sweep 3.4s linear infinite;
+  }
+  @keyframes sweep { from { transform: translateX(-40%); } to { transform: translateX(320%); } }
+  @media (prefers-reduced-motion: reduce) { .band.stream .pulse { display:none; } }
+
+  .band h3 {
+    margin: 0 0 4px; font-size: 15px; font-weight: 700; letter-spacing: -0.01em;
+    display: flex; align-items: baseline; gap: 9px; flex-wrap: wrap;
+  }
+  .band h3 .ref { font-size: 11px; margin: 0; }
+  .cadence {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;
+    margin-top: 12px;
+  }
+  @media (max-width: 620px) { .cadence { grid-template-columns: 1fr; } }
+  .cad {
+    background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px 12px;
+  }
+  .cad .hz {
+    font-family: var(--mono); font-size: 12px; font-weight: 700; color: var(--follow);
+    letter-spacing: .04em;
+  }
+  .cad p { margin: 4px 0 0; font-size: 12.5px; color: var(--muted); }
+  .cad p .k { font-family: var(--mono); color: var(--ink); font-size: 12px; }
+
+  .band.plc { border-left: 3px solid var(--plc); margin-top: 14px; }
+  .plc-chain {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 10px;
+    margin-top: 12px; font-size: 13px;
+  }
+  .node {
+    background: var(--plc-tint); border: 1px solid color-mix(in srgb, var(--plc) 45%, var(--border));
+    border-radius: 8px; padding: 9px 13px; font-weight: 600; color: var(--ink);
+  }
+  .node small { display:block; font-family: var(--mono); font-size: 10.5px;
+                color: var(--muted); font-weight: 500; margin-top: 2px; }
+  .chain-arw { color: var(--plc); font-weight: 800; font-size: 16px; }
+
+  .feedback {
+    margin-top: 14px; padding: 12px 15px; border-radius: 10px;
+    background: var(--surface-2); border: 1px dashed var(--border);
+    font-size: 13px; color: var(--muted);
+    display: flex; align-items: flex-start; gap: 10px;
+  }
+  .feedback .loop { color: var(--cart); font-weight: 800; font-size: 15px; flex:none; }
+  .feedback b { color: var(--ink); font-weight: 650; }
+  .feedback .k { font-family: var(--mono); font-size: 12px; color: var(--ink); }
+
+  footer {
+    margin-top: 30px; padding-top: 16px; border-top: 1px solid var(--border);
+    font-family: var(--mono); font-size: 11.5px; color: var(--faint);
+    display: flex; flex-wrap: wrap; gap: 6px 18px;
+  }
+</style>
+
+<div class="wrap">
+<div class="inner">
+
+  <header>
+    <p class="eyebrow">robot_mitsu · MoveIt2 + PLC mirror · v1.3</p>
+    <h1>ลำดับการทำงานของโปรแกรม <span class="mono">gui_main.py</span></h1>
+    <p class="lede">จากคำสั่งของผู้ใช้ไปจนถึงเซอร์โวจริง มี 4 เส้นทางที่แยกกันชัดเจน
+      สองเส้นแรกเริ่มจาก <b>คำสั่ง jog</b>, สองเส้นหลังเริ่มจาก <b>เป้าหมายที่ plan ใน RViz</b>
+      ทุกเส้นบรรจบที่ PLC ผ่าน Modbus TCP</p>
+
+    <div class="threads">
+      <span class="thread"><span class="dot" style="background:var(--cart)"></span><b>ROS executor</b> — topics / actions / IK</span>
+      <span class="thread"><span class="dot" style="background:var(--follow)"></span><b>Qt main</b> — UI + <span style="font-family:var(--mono)">_stream_tick</span> 50 Hz (เจ้าของ Modbus)</span>
+      <span class="thread"><span class="dot" style="background:var(--ct)"></span><b>CT worker</b> — handshake แบบ blocking</span>
+    </div>
+  </header>
+
+  <div class="band-label">4 เส้นทางคำสั่ง — command paths</div>
+
+  <div class="lanes">
+
+    <!-- LANE 1 -->
+    <section class="lane jog">
+      <div class="lane-head">
+        <div class="lane-tag">Path 1 · Joint Jog</div>
+        <div class="lane-title">เข้า PLC ตรง — ไม่ผ่าน MoveIt</div>
+      </div>
+      <div class="lane-trigger"><b>Trigger:</b> กดค้างปุ่ม +/− ในตาราง Joint Jog</div>
+      <ol class="steps">
+        <li class="step"><span class="n">1</span><p><span class="k">jog_start.emit(i, sign)</span></p><span class="ref">Jog_controll.py:101</span></li>
+        <li class="step"><span class="n">2</span><p><span class="note">เช็ค PLC ต่อ + </span>ไม่อยู่ Follow/CT <span class="note">(ไม่งั้นบล็อก)</span></p><span class="ref">Jog_controll.py:292</span></li>
+        <li class="step"><span class="n">3</span><p><span class="k">arm_position()</span> <span class="note">→ Manual + Servo ON, Follow OFF</span></p><span class="ref">PLC.py:300</span></li>
+        <li class="step"><span class="n">4</span><p><span class="k">jog_speed(%)</span> <span class="note">→ Common_Speed D112</span></p><span class="ref">PLC.py:253</span></li>
+        <li class="step"><span class="n">5</span><p><span class="k">jog_bit(i,sign,True)</span> <span class="note">→ เซ็ต 1 บิต D126</span></p><span class="ref">PLC.py:260</span></li>
+        <li class="step"><span class="n">6</span><p><span class="note">Simple Motion วิ่ง accel-cruise เองในฮาร์ดแวร์</span></p></li>
+        <li class="step"><span class="n">7</span><p><span class="note">ปล่อยปุ่ม →</span> <span class="k">jog_bit(..,False)</span> <span class="note">→ decel</span></p><span class="ref">Jog_controll.py:318</span></li>
+        <li class="step"><span class="n">8</span><p><span class="note">QTimer 400 ms →</span> <span class="k">_sync_sim_to_servo</span></p><span class="ref">gui_main.py:721</span></li>
+      </ol>
+      <div class="lane-out"><span class="arw">▸</span><span>เขียนตรงเข้า PLC — เร็ว, ไม่มี collision check</span></div>
+    </section>
+
+    <!-- LANE 2 -->
+    <section class="lane cart">
+      <div class="lane-head">
+        <div class="lane-tag">Path 2 · Go-to-pose</div>
+        <div class="lane-title">Cartesian jog ผ่าน IK + MoveIt</div>
+      </div>
+      <div class="lane-trigger"><b>Trigger:</b> แก้ค่า X/Y/Z/Rx/Ry/Rz หรือแตะ ± แล้ว Move</div>
+      <ol class="steps">
+        <li class="step"><span class="n">1</span><p><span class="k">move_pose.emit(dict)</span></p><span class="ref">Jog_controll.py:260</span></li>
+        <li class="step"><span class="n">2</span><p><span class="k">move_tip_to_pose()</span> <span class="note">+ busy guard</span></p><span class="ref">gui_main.py:360</span></li>
+        <li class="step"><span class="n">3</span><p><span class="k">compute_ik</span> <span class="note">(seed = joint ปัจจุบัน)</span></p><span class="ref">gui_main.py:387</span></li>
+        <li class="step"><span class="n">4</span><p><span class="k">_on_ik_result</span> <span class="note">→ คำตอบ joint</span></p><span class="ref">gui_main.py:408</span></li>
+        <li class="step"><span class="n">5</span><p><span class="k">_send_joint_goal</span> <span class="note">→ JointConstraints</span></p><span class="ref">gui_main.py:287</span></li>
+        <li class="step"><span class="n">6</span><p><span class="k">MoveGroup</span> action <span class="note">— plan + execute</span></p><span class="ref">gui_main.py:316</span></li>
+        <li class="step"><span class="n">7</span><p><span class="k">_finish</span> <span class="note">→ jog_done → status bar</span></p><span class="ref">gui_main.py:443</span></li>
+      </ol>
+      <div class="lane-out"><span class="arw">▸</span><span>ขยับ sim / RViz เท่านั้น — หุ่นจริงตามผ่าน Follow/CT</span></div>
+    </section>
+
+    <!-- LANE 3 -->
+    <section class="lane follow">
+      <div class="lane-head">
+        <div class="lane-tag">Path 3 · Follow</div>
+        <div class="lane-title">Stream setpoint → หุ่นจริง 50 Hz</div>
+      </div>
+      <div class="lane-trigger"><b>Trigger:</b> ติ๊ก Follow แล้ว Plan+Execute ใน RViz</div>
+      <ol class="steps">
+        <li class="step"><span class="n">0</span><p><span class="k">_can_arm_follow</span> <span class="note">|sim−servo| ≤ 5° →</span> <span class="k">arm_follow()</span></p><span class="ref">gui_main.py:787 · PLC.py:287</span></li>
+        <li class="step"><span class="n">1</span><p><span class="note">move_group ปล่อย</span> <span class="k">controller_state</span></p></li>
+        <li class="step"><span class="n">2</span><p><span class="k">_on_ctrl_state</span> <span class="note">เก็บ pos/vel/acc</span></p><span class="ref">gui_main.py:183</span></li>
+        <li class="step"><span class="n">3</span><p><span class="k">_stream_tick</span> <span class="note">50 Hz (ถ้า _follow & สด)</span></p><span class="ref">gui_main.py:974</span></li>
+        <li class="step"><span class="n">4</span><p><span class="k">set_ct_pattern(3)</span> + <span class="k">stream_point</span> <span class="note">→ J1–J6 Float32 + FF</span></p><span class="ref">PLC.py:332</span></li>
+        <li class="step"><span class="n">5</span><p><span class="note">setpoint เก่า > 2 s →</span> <span class="k">pattern(0)</span> <span class="note">หยุด (watchdog)</span></p></li>
+      </ol>
+      <div class="lane-out"><span class="arw">▸</span><span>mirror ทุก 20 ms ไป PLC</span></div>
+    </section>
+
+    <!-- LANE 4 -->
+    <section class="lane ct">
+      <div class="lane-head">
+        <div class="lane-tag">Path 4 · CT position</div>
+        <div class="lane-title">ส่งทั้ง trajectory เป็น block เดียว</div>
+      </div>
+      <div class="lane-trigger"><b>Trigger:</b> Plan ใน RViz + ปุ่ม ▶CT หรือ Auto-run</div>
+      <ol class="steps">
+        <li class="step"><span class="n">1</span><p><span class="note">move_group ปล่อย</span> <span class="k">/display_planned_path</span></p></li>
+        <li class="step"><span class="n">2</span><p><span class="k">_on_display_traj</span> <span class="note">เก็บ waypoints ทั้งชุด</span></p><span class="ref">gui_main.py:226</span></li>
+        <li class="step"><span class="n">3</span><p><span class="k">_launch_ct_block</span> → <span class="k">_plan_to_ct</span> <span class="note">downsample ≤ 99 จุด</span></p><span class="ref">gui_main.py:866</span></li>
+        <li class="step"><span class="n">4</span><p><span class="k">ct_arm_ready()</span> <span class="note">เช็ค e-stop / mode / servo</span></p><span class="ref">PLC.py:625</span></li>
+        <li class="step"><span class="n">5</span><p><span class="note">worker thread</span> <span class="k">_ct_worker</span></p><span class="ref">gui_main.py:898</span></li>
+        <li class="step"><span class="n">6</span><p><span class="k">ct_run_trajectory</span> <span class="note">→</span> <span class="k">ct_point</span> ทุกจุด <span class="note">(pattern 3, จุดท้าย 0)</span></p><span class="ref">PLC.py:536</span></li>
+        <li class="step"><span class="n">7</span><p><span class="k">ct_arm()</span> <span class="note">เริ่มไหล + เช็ค Ct_Start_OK</span></p><span class="ref">PLC.py:520</span></li>
+        <li class="step"><span class="n">8</span><p><span class="k">ct_done()</span> → <span class="k">ct_owner(False)</span> + <span class="k">cleanse_slot2()</span></p><span class="ref">PLC.py:566 · 467</span></li>
+      </ol>
+      <div class="lane-out"><span class="arw">▸</span><span>PLC สร้าง velocity profile เองในฮาร์ดแวร์ — ไม่ jitter</span></div>
+    </section>
+
+  </div>
+
+  <div class="converge">▼   ▼   ▼   ▼   ทุกเส้นทางเขียนลง PLC   ▼   ▼   ▼   ▼</div>
+
+  <div class="band-label">50 Hz pump ที่ใช้ร่วมกัน</div>
+  <div class="band stream">
+    <div class="pulse"></div>
+    <h3><span class="k" style="font-family:var(--mono);color:var(--follow)">_stream_tick</span> — QTimer 50 Hz <span class="ref">gui_main.py:966</span></h3>
+    <p style="margin:0;font-size:13px;color:var(--muted)">เดินตลอดขณะ PLC ต่ออยู่ · เป็นเจ้าของ Modbus traffic ทั้งหมด · ทำ 3 จังหวะซ้อนกัน</p>
+    <div class="cadence">
+      <div class="cad">
+        <div class="hz">ทุก tick · 20 ms</div>
+        <p>อ่าน MoveIt setpoint · <span class="k">Follow→stream</span> · <span class="k">CT→autorun check</span></p>
+      </div>
+      <div class="cad">
+        <div class="hz">ทุก 5 ticks · 10 Hz</div>
+        <p><span class="k">read_status()</span> → ตำแหน่ง servo, alarm, เก็บ log</p>
+      </div>
+      <div class="cad">
+        <div class="hz">ทุก 10 ticks · 5 Hz</div>
+        <p>refresh <span class="k">PlcRegisterTable</span> (register monitor)</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="band-label">ปลายทาง — PLC hardware</div>
+  <div class="band plc">
+    <h3>Mitsubishi PLC + Simple Motion module</h3>
+    <div class="plc-chain">
+      <span class="node">GUI (Qt)<small>Modbus TCP write</small></span>
+      <span class="chain-arw">→</span>
+      <span class="node">PLC D-registers<small>D100–D211 · D124/D126</small></span>
+      <span class="chain-arw">→</span>
+      <span class="node">Simple Motion<small>accel / cruise / decel</small></span>
+      <span class="chain-arw">→</span>
+      <span class="node">Servo J1–J6<small>หุ่นจริง</small></span>
+    </div>
+    <div class="feedback">
+      <span class="loop">↺</span>
+      <span><b>Feedback / sync loop:</b> เซอร์โวรายงานตำแหน่งจริงกลับที่ <span class="k">read_status()</span> (D200–D211)
+        → อัปเดต label ตำแหน่ง + alarm บน GUI · และหลัง jog แต่ละครั้ง
+        <span class="k">_sync_sim_to_servo</span> สั่ง MoveIt ให้ RViz/sim ขยับตามหุ่นจริง (ปิด loop กลับเข้า Path 2)</span>
+    </div>
+  </div>
+
+  <footer>
+    <span>gui/gui_main.py</span>
+    <span>gui/Jog_controll.py</span>
+    <span>gui/PLC.py</span>
+    <span>วิ่งคู่กับ demo.launch.py (mock ros2_control + move_group + RViz)</span>
+  </footer>
+
+</div>
+</div>
+</body>
+</html>

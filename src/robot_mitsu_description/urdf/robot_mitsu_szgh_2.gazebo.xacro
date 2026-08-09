@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!--
+    gazebo_ros2_control plugin: loads controller_manager inside Gazebo
+    and reads the controller definitions from controllers.yaml.
+  -->
+  <gazebo>
+    <plugin filename="libgazebo_ros2_control.so" name="gazebo_ros2_control">
+      <parameters>$(find robot_mitsu_description)/config/controllers.yaml</parameters>
+    </plugin>
+  </gazebo>
+
+  <!-- Give each link a visible material in Gazebo -->
+  <gazebo reference="base_link"><material>Gazebo/Yellow</material></gazebo>
+  <gazebo reference="link1"><material>Gazebo/Yellow</material></gazebo>
+  <gazebo reference="link2"><material>Gazebo/Yellow</material></gazebo>
+  <gazebo reference="link3"><material>Gazebo/Yellow</material></gazebo>
+  <gazebo reference="link4"><material>Gazebo/Yellow</material></gazebo>
+  <gazebo reference="link5"><material>Gazebo/Yellow</material></gazebo>
+  <gazebo reference="link6"><material>Gazebo/Yellow</material></gazebo>
+
+</robot>
