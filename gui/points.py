@@ -30,14 +30,18 @@ MainWindow owns the single GlobalPoints instance (self.points) so the program
 panel and the jog side both read the same set.
 """
 
+import filecmp
 import json
+import math
 import os
+import shutil
+import stat
 from dataclasses import dataclass, field, asdict
 
 import numpy as np
 import transforms3d
 
-from PyQt5.QtCore import Qt, QObject, pyqtSignal, QPointF, QRectF
+from PyQt5.QtCore import Qt, QObject, QTimer, pyqtSignal, QPointF, QRectF
 from PyQt5.QtGui import (QPainter, QPainterPath, QPen, QColor, QPolygonF,
                          QFont, QBrush)
 from PyQt5.QtWidgets import (
@@ -47,9 +51,9 @@ from PyQt5.QtWidgets import (
 )
 
 try:
-    from .PLC import RAD2DEG, DEG2RAD, NUM_JOINTS, JN, sx
+    from .PLC import RAD2DEG, DEG2RAD, NUM_JOINTS, JN, sx, check_target_deg
 except ImportError:                       # run as a plain script (no package)
-    from PLC import RAD2DEG, DEG2RAD, NUM_JOINTS, JN, sx
+    from PLC import RAD2DEG, DEG2RAD, NUM_JOINTS, JN, sx, check_target_deg
 
 # ws_moveit2/ = the gui package's parent. Global variables live in variable/,
 # programs in programs/.
@@ -57,6 +61,117 @@ _WS_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VARIABLE_DIR = os.path.join(_WS_ROOT, 'variable')
 POINTS_FILE = os.path.join(VARIABLE_DIR, 'global_points.json')
 PROGRAMS_DIR = os.path.join(_WS_ROOT, 'programs')
+
+
+# ---- set C: data-file helpers (programs / points / variables) -----------
+# One strict reader, one atomic writer and one "keep the bad file" helper,
+# shared by program_ui.py and variables.py (both already import this module
+# for the directory constants).
+class DataFileError(ValueError):
+    """A program / points / variables file is not what the GUI wrote. The
+    message names the file and the offending entry and field."""
+
+
+def _reject_constant(name):
+    raise ValueError(f"non-finite number {name} is not allowed")
+
+
+def load_json_strict(path):
+    """json.load that refuses NaN / Infinity / -Infinity (plain json.load
+    accepts them). Raises OSError (cannot read) or ValueError (not JSON).
+    A number such as 1e999 still parses to inf - the validators therefore
+    check every number with math.isfinite as well (num_list / int_in)."""
+    with open(path) as f:
+        return json.load(f, parse_constant=_reject_constant)
+
+
+def is_num(x):
+    """True when x is a finite int / float (bool is not a number here). An
+    int too large for a float - JSON allows any number of digits - makes
+    math.isfinite raise OverflowError: that is "not a usable number", not a
+    crash of the loader."""
+    try:
+        return (isinstance(x, (int, float)) and not isinstance(x, bool)
+                and math.isfinite(x))
+    except OverflowError:
+        return False
+
+
+def num_list(v, n):
+    """True when v is a list of exactly n finite numbers (bool is not one)."""
+    return isinstance(v, list) and len(v) == n and all(is_num(x) for x in v)
+
+
+def int_in(v, lo, hi):
+    """True when v is a real int (not bool, not float) with lo <= v <= hi."""
+    return isinstance(v, int) and not isinstance(v, bool) and lo <= v <= hi
+
+
+def atomic_write_json(path, data):
+    """Write `data` as JSON so that `path` always holds either the old or
+    the complete new content - never a truncated file after a crash or a
+    power cut: temp file in the SAME directory, flush, fsync, os.replace.
+    Raises OSError / ValueError (e.g. a NaN in the data); the old file is
+    then untouched and the temp file removed. A `path` that is a symbolic
+    link is followed: the file it points to is replaced, the link stays
+    (os.replace on the link itself would turn it into a regular file)."""
+    path = os.path.realpath(path)
+    folder = os.path.dirname(path) or '.'
+    os.makedirs(folder, exist_ok=True)
+    tmp = os.path.join(folder, f".{os.path.basename(path)}.tmp-{os.getpid()}")
+    try:
+        with open(tmp, 'w') as f:
+            json.dump(data, f, indent=1, allow_nan=False)
+            f.flush()
+            os.fsync(f.fileno())
+        try:                              # keep the file's permission bits
+            os.chmod(tmp, stat.S_IMODE(os.stat(path).st_mode))
+        except OSError:
+            pass                          # no old file yet
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+    try:                                  # make the rename itself durable
+        dfd = os.open(folder, os.O_RDONLY)
+        try:
+            os.fsync(dfd)
+        finally:
+            os.close(dfd)
+    except OSError:
+        pass
+
+
+def backup_corrupt(path):
+    """Keep a copy of an unusable data file next to it as
+    <path>.corrupt-<n> (first free n; an identical earlier copy is reused,
+    so restarting on the same bad file does not pile copies up).
+    -> the backup's path, or "" when it could not be written."""
+    n = 1
+    while os.path.exists(f"{path}.corrupt-{n}"):
+        try:
+            if filecmp.cmp(path, f"{path}.corrupt-{n}", shallow=False):
+                return f"{path}.corrupt-{n}"
+        except OSError:
+            pass
+        n += 1
+    try:
+        shutil.copy2(path, f"{path}.corrupt-{n}")
+        return f"{path}.corrupt-{n}"
+    except OSError:
+        return ""
+
+
+def corrupt_file_warning(path, why, what_now):
+    """Back a bad data file up and build the operator message for it."""
+    kept = backup_corrupt(path)
+    return (f"{os.path.basename(path)} is not usable: {why}\n"
+            + (f"A copy was kept as {os.path.basename(kept)}.\n" if kept else
+               "A backup copy could NOT be written.\n")
+            + what_now)
 
 # ---- text-entry indirection --------------------------------------------
 # Everywhere a NAME must be typed (save program / teach / rename) goes
@@ -84,6 +199,8 @@ def ask_text(parent, title, label, text=""):
 # returns to the start, unlike offsets measured from a fixed global point).
 # The angle brackets keep it from ever colliding with a real point name.
 LAST_REF = '<last point>'
+
+GOTO_REJECT_CHECK_MS = 200   # set C: Go to -> look for Last_Reject after this
 
 # GlobalPoint.kind for points produced by the die-centre pivot calibration.
 # The kind key is what lets BEND (and any picker filtered to it) tell a
@@ -115,16 +232,54 @@ class GlobalPoint:
         return cls(**known)
 
 
+def parse_points(data):
+    """set C: validate the content of a global-points file. -> (points,
+    notes): the GlobalPoint list plus soft remarks (a point whose joints lie
+    outside JOINT_LIMITS still loads - it may have been taught past a soft
+    limit - but a move to it will be refused by PlcServo). Raises
+    DataFileError naming the point and field for anything malformed."""
+    if not isinstance(data, dict) or not isinstance(data.get('points'), list):
+        raise DataFileError("top level must be an object with a 'points' list")
+    pts, notes, seen = [], [], set()
+    for n, d in enumerate(data['points'], 1):
+        if not isinstance(d, dict):
+            raise DataFileError(f"point {n}: not an object")
+        name = d.get('name')
+        if not isinstance(name, str) or not name.strip():
+            raise DataFileError(f"point {n}: field 'name' must be a non-empty text")
+        where = f"point {n} ('{name}')"
+        if name in seen:
+            raise DataFileError(f"{where}: field 'name' is used twice")
+        seen.add(name)
+        for key, cnt in (('joints', NUM_JOINTS), ('pos', 3), ('euler', 3)):
+            if not num_list(d.get(key), cnt):
+                raise DataFileError(
+                    f"{where}: field '{key}' must be {cnt} finite numbers")
+        if not isinstance(d.get('kind', ''), str):
+            raise DataFileError(f"{where}: field 'kind' must be a text")
+        _clean, why = check_target_deg([a * RAD2DEG for a in d['joints']])
+        if why:
+            notes.append(f"{where}: {why}")
+        pts.append(GlobalPoint.from_dict(d))
+    return pts, notes
+
+
 class GlobalPoints(QObject):
     """Ordered name->GlobalPoint registry, persisted to POINTS_FILE. Every
     mutation auto-saves and emits `changed` so any open PointPicker / program
-    table can refresh. Name is the key (rename = re-key)."""
+    table can refresh. Name is the key (rename = re-key).
+    set C: `load_warning` holds the text to show the operator when the file
+    could not be used (it is then backed up and the registry starts empty)
+    or holds a point outside the joint limits; `save_failed` carries the
+    reason a save did not reach the disk."""
     changed = pyqtSignal()
+    save_failed = pyqtSignal(str)
 
     def __init__(self, path=POINTS_FILE):
         super().__init__()
         self._path = path
         self._pts = {}                    # name -> GlobalPoint (insertion order)
+        self.load_warning = ""
         self.load()
 
     # ---- queries ----------------------------------------------------------
@@ -143,9 +298,10 @@ class GlobalPoints(QObject):
     # ---- mutations (all auto-save + signal) -------------------------------
     def set(self, pt: GlobalPoint):
         """Add a new point or overwrite an existing one of the same name
-        (Teach / Update both land here)."""
+        (Teach / Update both land here). -> False when the file could not be
+        written (the point is then held in memory only; save_failed fired)."""
         self._pts[pt.name] = pt
-        self._commit()
+        return self._commit()
 
     def rename(self, old, new):
         """Re-key old->new, preserving insertion order. Returns False if the
@@ -169,35 +325,53 @@ class GlobalPoints(QObject):
             self._commit()
 
     def _commit(self):
-        self.save()
+        ok = self.save()
         self.changed.emit()
+        return ok
 
     # ---- persistence ------------------------------------------------------
     def load(self):
+        """set C: the file is validated as a whole (parse_points). A file
+        that cannot be read or is malformed is NOT half-loaded and NOT
+        ignored silently: a copy is kept as <file>.corrupt-<n>, the registry
+        starts empty and load_warning tells the operator (MainWindow shows
+        it at startup). No file at all = first run, empty, no warning."""
         self._pts = {}
+        self.load_warning = ""
+        if not os.path.exists(self._path):
+            return
         try:
-            with open(self._path) as f:
-                data = json.load(f)
-        except (OSError, ValueError):
-            return                        # no file yet / unreadable -> empty
-        for d in data.get('points', []):
-            try:
-                pt = GlobalPoint.from_dict(d)
-            except (TypeError, KeyError):
-                continue
-            if pt.name:
-                self._pts[pt.name] = pt
+            pts, notes = parse_points(load_json_strict(self._path))
+        except (OSError, ValueError, RecursionError) as ex:
+            self.load_warning = corrupt_file_warning(
+                self._path, str(ex),
+                "Starting with NO global points - programs that use one will "
+                "stop with 'not in the registry'. Repair the file and restart; "
+                "the next Teach/Update overwrites it.")
+            return
+        for pt in pts:
+            self._pts[pt.name] = pt
+        if notes:
+            self.load_warning = (
+                f"{os.path.basename(self._path)}: joints outside the limits "
+                "(moves to these points will be refused):\n" + "\n".join(notes))
 
     def save(self):
+        """-> True when the file was written. set C: atomic (see
+        atomic_write_json), and a failure is no longer swallowed - the
+        registry keeps the change in memory and save_failed(reason) fires so
+        the operator hears that it will not survive a restart."""
         try:
-            os.makedirs(os.path.dirname(self._path), exist_ok=True)
-            with open(self._path, 'w') as f:
-                json.dump({'version': 1,
-                           'points': [p.to_dict() for p in self._pts.values()]},
-                          f, indent=1)
-        except OSError:
-            pass                          # best-effort; a read-only FS just
-                                          # loses persistence, not the session
+            atomic_write_json(self._path,
+                              {'version': 1,
+                               'points': [p.to_dict() for p in self._pts.values()]})
+            return True
+        except (OSError, ValueError, TypeError) as ex:
+            self.save_failed.emit(
+                f"Global points were NOT saved ({ex}).\n"
+                f"File: {self._path}\n"
+                "The change is only in memory and will be lost on restart.")
+            return False
 
 
 class PointPicker(QComboBox):
@@ -578,8 +752,9 @@ class DieCalibDialog(QDialog):
         # the pointer on the centre, so Go to / MOVEJ never drive to a
         # made-up configuration.
         j, _p, e = self._samples[-1][0], self._samples[-1][1], self._samples[-1][2]
-        self._panel.reg.set(GlobalPoint(name, list(j), [float(x) for x in C],
-                                        list(e), kind=DIE_KIND))
+        if not self._panel.reg.set(GlobalPoint(name, list(j), [float(x) for x in C],
+                                               list(e), kind=DIE_KIND)):
+            return                        # save_failed already told the operator
         self._panel.main.status.showMessage(
             f"Die centre '{name}' saved (rms {rms * 1000:.2f} mm)", 6000)
         self._diag.setText(self._diag.text()
@@ -707,8 +882,8 @@ class PointsPanel(QGroupBox):
                 != QMessageBox.Yes:
             return
         j, p, e = snap
-        self.reg.set(GlobalPoint(name, j, p, e))
-        self.main.status.showMessage(f"Teach: saved '{name}'", 3000)
+        if self.reg.set(GlobalPoint(name, j, p, e)):
+            self.main.status.showMessage(f"Teach: saved '{name}'", 3000)
 
     def _update(self):
         name = self._sel_name()
@@ -719,9 +894,9 @@ class PointsPanel(QGroupBox):
             self.main.status.showMessage("Update: no /joint_states/TF yet", 3000)
             return
         j, p, e = snap
-        self.reg.set(GlobalPoint(name, j, p, e))
-        self.main.status.showMessage(
-            f"Update: '{name}' = current pose (every program using it follows)", 4000)
+        if self.reg.set(GlobalPoint(name, j, p, e)):
+            self.main.status.showMessage(
+                f"Update: '{name}' = current pose (every program using it follows)", 4000)
 
     def _rename(self):
         name = self._sel_name()
@@ -775,9 +950,26 @@ class PointsPanel(QGroupBox):
                 "Go to: needs MANUAL mode with no motion/program in flight", 4000)
             return
         target_deg = [a * RAD2DEG for a in pt.joints]
-        main.plc.arm_position()
-        seq = main.plc.point_move(target_deg, speed_pct=self._speed.value())
+        # set A: both refuse (falsy + last_error) on alarm / E-stop / stop latch
+        if not main.plc.arm_position():
+            main.status.showMessage(f"Go to refused: {main.plc.last_error}", 6000)
+            return
+        plc = main.plc
+        seq = plc.point_move(target_deg, speed_pct=self._speed.value())
         if seq is None:
-            main.status.showMessage("Go to: point_move write failed", 4000)
+            main.status.showMessage(
+                "Go to refused: "
+                + (plc.last_error or "point_move write failed"), 6000)
             return
         main.status.showMessage(f"Go to '{name}'...", 4000)
+
+        # set C: the ladder (v3.4) refuses an invalid target WITHOUT acking
+        # it and says why in Last_Reject - look once, a few scans later, and
+        # tell the operator instead of leaving a silent non-move. No-op on
+        # the old ladder (point_move_rejected() is "" without the marker).
+        def _check_reject():
+            if main.plc is plc and plc.connected:
+                why = plc.point_move_rejected()
+                if why:
+                    main.status.showMessage(f"Go to '{name}' refused: {why}", 8000)
+        QTimer.singleShot(GOTO_REJECT_CHECK_MS, _check_reject)

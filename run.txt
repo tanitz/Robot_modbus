@@ -1,3 +1,0 @@
-pkill -INT -f robot_mitsu.launch.py
-ros2 launch robot_mitsu_moveit_config robot_mitsu.launch.py
-python3 gui/gui_main.py

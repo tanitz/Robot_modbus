@@ -1,0 +1,213 @@
+{
+ "version": 21,
+ "steps": [
+  {
+   "type": "LABEL",
+   "name": "LBL4",
+   "joints": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "euler": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "speed": 50,
+   "delay_ms": 1000,
+   "target": "a",
+   "io_index": 0,
+   "io_state": true,
+   "timeout_ms": 5000,
+   "offset": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "bend_angle": 0.0,
+   "point_ref": "",
+   "off_pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "off_rot": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "off_frame": "world",
+   "repeat": 1,
+   "var_index": 0,
+   "var_op": "=",
+   "var_value": 0,
+   "if_src": "input",
+   "cmp_op": ">"
+  },
+  {
+   "type": "MOVEJ",
+   "name": "P002",
+   "joints": [
+    0.02199114857512855,
+    -0.7000515629749255,
+    2.5600489468252827,
+    -0.054105206811824215,
+    1.485100660521975,
+    0.02356194490192345
+   ],
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "euler": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "speed": 100,
+   "delay_ms": 1000,
+   "target": "",
+   "io_index": 0,
+   "io_state": true,
+   "timeout_ms": 5000,
+   "offset": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "bend_angle": 0.0,
+   "point_ref": "",
+   "off_pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "off_rot": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "off_frame": "world",
+   "repeat": 1,
+   "var_index": 0,
+   "var_op": "=",
+   "var_value": 0,
+   "if_src": "input",
+   "cmp_op": ">"
+  },
+  {
+   "type": "MOVEJ",
+   "name": "P002",
+   "joints": [
+    0.02199114857512855,
+    -0.7000515629749255,
+    1.4435618243245099,
+    -0.054105206811824215,
+    1.485100660521975,
+    0.02356194490192345
+   ],
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "euler": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "speed": 100,
+   "delay_ms": 1000,
+   "target": "",
+   "io_index": 0,
+   "io_state": true,
+   "timeout_ms": 5000,
+   "offset": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "bend_angle": 0.0,
+   "point_ref": "",
+   "off_pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "off_rot": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "off_frame": "world",
+   "repeat": 1,
+   "var_index": 0,
+   "var_op": "=",
+   "var_value": 0,
+   "if_src": "input",
+   "cmp_op": ">"
+  },
+  {
+   "type": "JUMP",
+   "name": "JMP3",
+   "joints": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "euler": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "speed": 50,
+   "delay_ms": 1000,
+   "target": "a",
+   "io_index": 0,
+   "io_state": true,
+   "timeout_ms": 5000,
+   "offset": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "bend_angle": 0.0,
+   "point_ref": "",
+   "off_pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "off_rot": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "off_frame": "world",
+   "repeat": 1,
+   "var_index": 0,
+   "var_op": "=",
+   "var_value": 0,
+   "if_src": "input",
+   "cmp_op": ">"
+  }
+ ]
+}

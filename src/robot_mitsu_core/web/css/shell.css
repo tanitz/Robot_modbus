@@ -1,0 +1,231 @@
+/* shell.css - OWNER: UI implementer A. Status bar (top), action bar (bottom,
+ * STOP at the right end), and the responsive columns of ARCHITECTURE 8 with
+ * the size budget of docs/WEB.md section 6:
+ *   >= 1600 px  three columns  program | 3D | panel
+ *   1000-1599   two columns    3D | tabbed panel = 40 : 60   (the 1280x800 panel)
+ *   600-999     one column     3D on top, tabs below; action bar in TWO rows
+ *   < 600       monitor-only   no 3D, read-only pages; action bar: holder name + STOP
+ * The structure follows `data-layout` on .app-root (set by js/shell/layout.js
+ * from the SAME media queries as below), the sizes follow the media queries.
+ * The two bars are grid rows of their own: nothing in the main area - dialog,
+ * keypad, keyboard, toast, login form - can ever reach them. */
+.app-root { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); }
+.boot-msg { grid-row: 2; display: grid; place-items: center; padding: var(--pad); color: var(--c-text-dim); text-align: center; }
+.boot-msg--error { color: var(--c-error); font-size: var(--font-large); }
+
+/* ---- status bar ------------------------------------------------------------ */
+.shell-status {
+  display: flex; align-items: center; gap: var(--gap); padding: 0 var(--gap) 0 0;
+  min-height: var(--statusbar-h); min-width: 0; overflow: hidden;
+  background: var(--c-panel); border-bottom: var(--border) solid var(--c-line);
+}
+.shell-status[data-mode="sim"] { border-bottom-color: var(--c-sim); }
+.shell-status[data-mode="real"] { border-bottom-color: var(--c-real); }
+.shell-status[data-mode="mock"] { border-bottom-color: var(--c-mock); }
+/* SIM / REAL / MOCK: large, coloured, the first thing in the bar */
+.shell-mode {
+  flex: none; align-self: stretch; display: flex; align-items: center; justify-content: center;
+  min-width: calc(16 * var(--mm)); min-height: var(--statusbar-h); padding: 0 var(--pad);
+  font-size: var(--font-large); font-weight: 700; letter-spacing: 0.08em; line-height: 1;
+  background: var(--c-btn); color: var(--c-text-dim);
+}
+.shell-mode--sim { background: var(--c-sim); color: #fff; }
+.shell-mode--real { background: var(--c-real); color: #fff; }
+.shell-mode--mock {
+  color: #000;
+  background: repeating-linear-gradient(135deg, var(--c-mock) 0, var(--c-mock) calc(2 * var(--mm)), #ffd98a calc(2 * var(--mm)), #ffd98a calc(4 * var(--mm)));
+}
+/* core state (draft: mono word in a 2 px outline of the state colour, green = fine, red = not) */
+.shell-state {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; min-height: calc(6 * var(--mm));
+  padding: 0 var(--gap); border-radius: var(--radius); font-family: var(--font-mono); font-weight: 600; white-space: nowrap;
+  background: transparent; border: var(--border) solid var(--c-line); color: var(--c-text);
+}
+.shell-state--idle { border-color: var(--c-ok); color: var(--c-ok); }
+.shell-state--busy { border-color: var(--c-accent-fg); color: var(--c-accent-fg); }
+.shell-state--warn { border-color: var(--c-warn); color: var(--c-warn-fg); }
+.shell-state--fault { border-color: var(--c-error); color: var(--c-error); }
+.shell-state--off { border-color: var(--c-error); color: var(--c-error); }
+.shell-status__text { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--c-text-dim); }
+.shell-status__text--error { color: var(--c-error); font-weight: 700; }
+.shell-status__text--warn { color: var(--c-warn-fg); font-weight: 600; }
+/* E-stop / FAULT: the draft's red alarm row, kept inside the status bar (it never takes height from the page) */
+.shell-status__text--alarm {
+  align-self: stretch; display: block; padding: 0 var(--pad); line-height: calc(var(--statusbar-h) - var(--border)); text-align: center;
+  background: var(--c-banner); color: var(--c-banner-text); font-size: var(--font-large); font-weight: 700; letter-spacing: 0.03em;
+}
+.shell-status__text--alarm.shell-status__text--error { color: var(--c-banner-text); }
+.shell-status__flags { flex: none; display: flex; align-items: center; gap: var(--gap); font-size: var(--font-small); }
+.shell-status__flags .ui-led__dot { width: calc(2.6 * var(--mm)); height: calc(2.6 * var(--mm)); }
+.shell-status__holder { flex: none; max-width: calc(30 * var(--mm)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-small); color: var(--c-text-dim); }
+.shell-status__holder--mine { color: var(--c-ok); font-weight: 700; }
+.shell-status__btn { flex: none; min-height: var(--btn-min); max-width: calc(34 * var(--mm)); padding: 0 var(--gap); overflow: hidden; text-overflow: ellipsis; font-size: var(--font-head); }
+.shell-status__btn--icon { min-width: var(--btn-min); padding: 0; font-size: var(--font-large); }
+/* the amber block at the right end: navigation group · open program (draft) */
+.shell-status__page {
+  flex: 0 1 auto; align-self: stretch; display: flex; align-items: center; gap: var(--gap-s); min-width: 0; max-width: calc(44 * var(--mm));
+  margin-right: calc(-1 * var(--gap)); padding: 0 var(--pad); background: var(--c-accent); color: var(--c-accent-text);
+  font-weight: 700; white-space: nowrap; overflow: hidden;
+}
+.shell-status__page span { overflow: hidden; text-overflow: ellipsis; }
+.shell-status__page-prog { flex: 0 1 auto; min-width: 0; }
+.shell-conn { flex: none; width: var(--led); height: var(--led); border-radius: 50%; background: var(--c-error); }
+.shell-conn--open { background: var(--c-ok); }
+.shell-conn--connecting { background: var(--c-warn); }
+
+/* quick buttons of the pendant layout: Pause / Resume, Servo, Reset, control */
+.shell-status__quick { flex: none; display: flex; align-items: center; gap: var(--gap); }
+.shell-status__quick .ui-btn, .shell-status__theme { min-height: calc(7.5 * var(--mm)); padding: 0 var(--gap); font-size: var(--font-head); }
+.shell-status__theme { flex: none; }
+/* the draft's quick keys are in capitals (SERVO ON, RESET, CONTROL…, LIGHT) */
+.shell-status__quick .ui-btn, .shell-status__theme { text-transform: uppercase; font-weight: 600; }
+.shell-status__holder { max-width: calc(22 * var(--mm)); }
+
+/* ---- main area: the positioning context of banners, dialogs, toasts, login ---- */
+.shell-main { position: relative; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--gap); padding: var(--gap); }
+.shell-banners { flex: none; display: flex; flex-direction: column; gap: var(--gap-s); }
+.shell-banner {
+  display: flex; align-items: center; gap: var(--gap); min-height: var(--btn-min); padding: var(--gap-s) var(--pad);
+  border-radius: var(--radius); background: var(--c-warn); color: var(--c-warn-text); font-weight: 600;
+}
+.shell-banner--error { background: var(--c-error-fill); color: #fff; }
+.shell-banner__text { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+.shell-banner .ui-btn { flex: none; }
+.shell-cols {
+  flex: 1 1 0; min-height: 0; min-width: 0; display: grid; gap: var(--gap);
+  /* one column: 3D on top (about 40 %), the tabbed panel below. The panel keeps at least 104 mm (its padding,
+     two tab rows of 9 mm with their gaps, and the 79.5 mm of the jog pad: the jog page then needs no scroll bar,
+     which would push the pad off the screen edge) - on a short or coarsely scaled window the 3D view gives
+     way, never the controls. */
+  grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
+}
+/* the page stands on the screen background; its own panels (.ui-section, .ui-table, .ui-panel) carry the panel colour */
+.shell-cols > section { min-width: 0; min-height: 0; background: transparent; border-radius: var(--radius); overflow: hidden; }
+/* the ONE 3D view: laid by app.js over the ViewSlot of the visible page (no slot: hidden) */
+.shell-viewer { position: absolute; z-index: 1; background: var(--c-viewer-bg); border-radius: var(--radius); overflow: hidden; }
+.shell-panel, .shell-program { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: var(--gap); padding: var(--gap); }
+.shell-program { grid-template-rows: minmax(0, 1fr); }
+.shell-tabs { min-width: 0; }
+/* sub-tabs of a navigation group (MONITOR: Monitor | Registers ...): compact, they do not stretch */
+.shell-tabs .ui-tab { flex: 0 1 calc(36 * var(--mm)); font-size: var(--font-head); }                 /* the Tabs inside wrap to at most two rows - no sideways scroll */
+.shell-page-frame { min-width: 0; min-height: 0; }
+.shell-page { padding: var(--pad); }
+.shell-page-error { display: flex; flex-direction: column; gap: var(--gap); padding: var(--pad); color: var(--c-error); -webkit-user-select: text; user-select: text; }
+
+/* one full-width panel in every layout; the page puts the jog buttons at the screen edge itself (ui.jogSide) */
+.shell-panel:not(:has(> .shell-tabs)) { grid-template-rows: minmax(0, 1fr); }
+.app-root[data-layout="monitor"] .shell-viewer { display: none; }
+
+/* ---- action bar: controls on the left (they wrap), STOP at the right end ---- */
+.shell-action {
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch;
+  gap: var(--gap); padding: var(--gap) var(--pad); min-height: var(--actionbar-h);
+  background: var(--c-panel); border-top: var(--border) solid var(--c-line);
+}
+/* pendant layout: the eight keys and STOP share the width 8 : 1.9 (draft) - STOP never below its own minimum */
+.shell-action--nav { grid-template-columns: minmax(0, 8fr) minmax(min-content, 1.9fr); padding: var(--gap); }
+/* The left part may NEVER paint into the STOP column (seen at 620 px wide with mm=9: Resume / + lay over STOP):
+   what does not fit is clipped at the column edge and STOP sits above its neighbours (z-index). The groups do
+   not wrap inside themselves - that would push the main area to 0 height on such a screen. */
+.shell-action__left { display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: var(--gap) calc(2 * var(--gap)); min-width: 0; overflow: clip; overflow-clip-margin: var(--gap); }
+.shell-action__group { display: flex; align-items: center; gap: var(--gap); min-width: 0; }
+.shell-action__group .ui-btn { min-width: calc(15 * var(--mm)); }
+.shell-action__group .ui-btn.shell-action__pm { min-width: var(--btn-min); padding: 0; font-size: var(--font-large); font-weight: 700; }
+.shell-action__group .ui-field__value { min-width: calc(2 * var(--btn-min)); }
+.shell-action__holder { display: flex; flex-direction: column; justify-content: center; min-width: 0; max-width: calc(24 * var(--mm)); line-height: 1.15; }
+.shell-action__holder span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shell-action__holder-name { font-weight: 700; }
+.shell-action__holder--mine .shell-action__holder-name { color: var(--c-ok); }
+/* ---- navigation keys F1..F8 (pendant layout) ---- */
+.shell-nav { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: var(--gap); min-width: 0; align-self: stretch; }
+.shell-nav__key {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; min-width: 0; height: auto;
+  padding: 0 var(--gap-s); line-height: 1.1; font-weight: 700; overflow: hidden;
+}
+.shell-nav__key { font-size: calc(2.55 * var(--mm)); }
+.shell-nav__f { font-size: var(--font-small); font-weight: 600; }
+.shell-nav__label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* the active key: the pendant's amber, dark text (contrast > 9 : 1) */
+.shell-nav__key--on { background: var(--c-nav-on); color: var(--c-nav-on-text); }
+.shell-nav__key--on .shell-nav__f { color: var(--c-nav-on-text); }
+.shell-nav__key[aria-disabled="true"] { opacity: 0.45; }
+/* one column (800 px wide): the eight keys in two rows of four, STOP spanning both */
+/* was @media (max-width: 999.98px) - by data-layout since 2026-11-23 */
+:root:is([data-layout="one"], [data-layout="monitor"]) .shell-nav { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+
+/* two STOP squares wide, but never more than 35 % of a narrow screen (and never less than one square) */
+.shell-action__stop { position: relative; z-index: 1; align-self: stretch; height: auto; min-width: max(var(--stop-min), min(calc(2 * var(--stop-min)), 35vw)); }
+.shell-stop-failed {
+  position: absolute; left: 0; right: 0; bottom: 100%; z-index: var(--z-stopfail); padding: var(--gap) var(--pad);
+  background: var(--c-stop); color: var(--c-stop-text); font-size: var(--font-large); font-weight: 800; text-align: center;
+}
+/* was @media (min-width: 1600px) - by data-layout since 2026-11-23 */
+:root[data-layout="three"] .shell-action__stop { min-width: calc(3 * var(--stop-min)); }
+
+/* narrower than the panel: the status bar takes a second row for the flags */
+/* was @media (max-width: 999.98px) - by data-layout since 2026-11-23 */
+:root:is([data-layout="one"], [data-layout="monitor"]) .shell-status { flex-wrap: wrap; row-gap: 0; padding-bottom: var(--gap-s); }
+:root:is([data-layout="one"], [data-layout="monitor"]) .shell-status__flags { order: 10; flex: 1 1 auto; flex-wrap: wrap; min-height: calc(6 * var(--mm)); padding-left: var(--gap); }
+:root:is([data-layout="one"], [data-layout="monitor"]) .shell-status__holder { order: 11; }
+:root:is([data-layout="one"], [data-layout="monitor"]) .shell-status__page { order: 12; }
+
+/* was @media (max-width: 599.98px) - by data-layout since 2026-11-23 */
+:root[data-layout="monitor"] .shell-mode { min-width: 0; font-size: var(--font-large); }
+:root[data-layout="monitor"] .shell-status__text { flex-basis: 100%; order: 9; padding-left: var(--gap); }
+
+
+/* toasts: top of the main area on the side AWAY from the jog buttons (they let every tap through anyway) */
+.shell-main > .ui-toasts--main { left: var(--gap); right: auto; width: min(60%, calc(120 * var(--mm))); align-items: stretch; }
+.app-root[data-jogside="left"] .shell-main > .ui-toasts--main { left: auto; right: var(--gap); }
+
+/* ---- login / account / device settings ---- */
+.shell-login {
+  position: absolute; inset: 0; z-index: var(--z-login); display: grid; place-items: center; padding: var(--gap);
+  background: var(--c-bg); overflow: auto;
+}
+.shell-login__box { max-width: 100%; background: var(--c-panel); border: var(--border) solid var(--c-line); border-radius: var(--radius); }
+.shell-account__who { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap); }
+.shell-settings { width: calc(120 * var(--mm)); max-width: 100%; }
+/* the rows of one section are rows of tap targets: the full gap between them */
+.shell-settings .ui-section__body { display: flex; flex-direction: column; gap: var(--gap); }
+.shell-settings__label { font-size: var(--font-small); color: var(--c-text-dim); }
+.shell-settings__about { -webkit-user-select: text; user-select: text; }
+.shell-ruler-box { overflow: hidden; padding: var(--gap) 0; }
+.shell-ruler {
+  height: calc(7 * var(--mm)); border: var(--border) solid var(--c-text); border-width: 0 var(--border);
+  background:
+    linear-gradient(var(--c-text), var(--c-text)) left center / 100% var(--border) no-repeat,
+    repeating-linear-gradient(90deg, var(--c-text) 0, var(--c-text) var(--border), transparent var(--border), transparent 10%);
+}
+
+/* ---- 3D view ---- */
+.viewer { position: absolute; inset: 0; overflow: hidden; touch-action: none; }
+.viewer__canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+/* what lies over the top of the 3D view: the view buttons, and under them the toasts. The box itself has no
+   z-index (no stacking context): the buttons stay below a dialog, the toasts above it. */
+.viewer__top {
+  position: absolute; top: var(--gap); left: var(--gap); right: var(--gap);
+  display: flex; flex-direction: column; gap: var(--gap); pointer-events: none;
+}
+.viewer__toolbar {
+  position: relative; z-index: var(--z-viewer-ui);
+  display: flex; flex-wrap: wrap; gap: var(--gap); pointer-events: none;
+}
+.viewer__toolbar .ui-btn { pointer-events: auto; padding: 0 var(--gap); font-size: var(--font-head); opacity: 0.92; }
+.viewer__toolbar .viewer__btn--on { background: var(--c-accent); color: var(--c-accent-text); }
+.viewer__note {
+  position: absolute; left: var(--gap); right: var(--gap); bottom: var(--gap); z-index: var(--z-viewer-ui);
+  display: flex; flex-wrap: wrap; gap: var(--gap-s) var(--gap); align-items: center; pointer-events: none;
+  font-size: var(--font-small); color: var(--c-text-dim);
+}
+.viewer__msg { padding: var(--gap-s) var(--gap); border-radius: var(--radius); background: var(--c-btn); color: var(--c-warn-fg); }
+.viewer__key { display: inline-flex; align-items: center; gap: var(--gap-s); white-space: nowrap; }
+.viewer__swatch { width: calc(3 * var(--mm)); height: calc(1 * var(--mm)); border-radius: calc(0.5 * var(--mm)); }
+.viewer__labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.viewer__label {
+  position: absolute; left: 0; top: 0; padding: 0 var(--gap-s); border-radius: calc(0.5 * var(--mm));
+  font-size: var(--font-small); white-space: nowrap; color: var(--c-text); background: var(--c-backdrop);
+  will-change: transform;
+}
+.viewer__label--hi { background: var(--c-accent); color: var(--c-accent-text); font-weight: 700; }

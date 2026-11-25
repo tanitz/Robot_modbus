@@ -1,0 +1,268 @@
+/* pages.teach.css - TEACH and RUN pages (2026-11-21 "teach pendant" layout; 2026-11-22 TEACH in the approved draft's look).
+ * 1280x800 at 5.9 px/mm: the page box is about 211 x 92 mm. TEACH, right-handed:
+ *   [ program (table / 3D) | tools 40 mm | read-out 15 + J- 19 + J+ 19 mm ]  (TEACH: the read-out moves under the program)
+ * The held buttons keep the jog page's edge rule (outer column <= 5 mm, inner <= 25 mm from the screen
+ * edge, >= 12 mm high); "jog side: left" mirrors the row, "-" stays left of "+". */
+.pg-teach-root, .pg-run-root {
+  --pg-jog-btn-w: calc(19 * var(--mm));
+  height: 100%; min-height: 0; display: flex; gap: var(--gap);
+}
+.pg-teach-root--left, .pg-run-root--left { flex-direction: row-reverse; }
+
+/* ---- left: file row, table or 3D, status ---- */
+.pg-teach-left, .pg-run-left { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--gap); }
+.pg-teach-file { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap); min-width: 0; }
+.pg-teach-file .ui-btn { padding: 0 var(--gap); }
+.pg-teach-name { max-width: calc(60 * var(--mm)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.pg-teach-count { font-size: var(--font-small); color: var(--c-text-dim); white-space: nowrap; }
+.pg-teach-fill { flex: 1 1 0; }
+.pg-teach-body { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--gap); }
+.pg-teach-table { flex: 1 1 0; min-height: calc(3 * var(--btn-min)); min-width: 0; }
+.pg-teach-view { flex: 1 1 0; min-height: calc(30 * var(--mm)); }
+.pg-run-view { flex: 1 1 0; min-height: calc(30 * var(--mm)); }
+.pg-teach-foot { flex: none; display: flex; flex-direction: column; min-width: 0; font-size: var(--font-small); }
+.pg-teach-foot .pg-program-status { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---- tools: speed, TEACH, the edit keys two by two ---- */
+.pg-teach-tools { flex: 0 0 calc(40 * var(--mm)); min-width: 0; display: flex; flex-direction: column; gap: var(--gap); }
+.pg-teach-tools .ui-btn { min-width: 0; padding: 0 var(--gap-s); }
+.pg-teach-tools .pg-jog-speed { display: grid; grid-template-columns: var(--btn-min) minmax(0, 1fr) var(--btn-min); gap: var(--gap); align-items: end; }
+.pg-teach-tools .pg-jog-speed .ui-btn { font-size: var(--font-large); font-weight: 700; padding: 0; }
+.pg-teach-cart { display: flex; flex-direction: column; gap: var(--gap); }
+.pg-teach-steps { display: flex; align-items: center; gap: var(--gap); }
+.pg-teach-label { font-size: var(--font-small); color: var(--c-text-dim); }
+.pg-teach-seg { display: flex; gap: var(--gap); flex: 1 1 0; }
+.pg-teach-seg > * { flex: 1 1 0; }
+.pg-teach-teach { min-height: calc(15 * var(--mm)); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; }
+.pg-teach-teach__big { font-size: var(--font-large); font-weight: 800; letter-spacing: 0.06em; }
+.pg-teach-teach__small { font-size: var(--font-small); }
+.pg-teach-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); }
+.pg-teach-two .ui-btn { font-size: var(--font-small); }
+.pg-teach-recspeed .ui-field { width: 100%; }
+
+/* ---- jog column: mode keys over the pad ---- */
+.pg-teach-pad { flex: none; display: flex; flex-direction: column; gap: var(--gap); }
+.pg-teach-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); }
+.pg-teach-modes .ui-btn { min-width: 0; padding: 0; font-size: var(--font-small); font-weight: 700; }
+.pg-teach-pad .pg-jog-grid { justify-content: end; }
+.pg-teach-root--left .pg-teach-pad .pg-jog-grid {
+  justify-content: start;
+  grid-template-columns: var(--pg-jog-btn-w) var(--pg-jog-btn-w) minmax(calc(15 * var(--mm)), auto);
+}
+
+/* ---- 2026-11-22: the approved pendant draft (.pg .pn .hd .tr .sel .ins .m), TEACH only (scoped to .pg-teach-root:
+ * RUN shares the file-row classes above). Draft px at 5.9 px/mm: file row 58 px = 9.8 mm, read-out bar 52 px =
+ * 8.8 mm, tools 236 px = 40 mm, TEACH 84 px = 14.2 mm, jog 216 px -> the two 19 mm hold columns. ---- */
+/* the program panel: file row over the table and / or the 3D slot */
+.pg-teach-prog {
+  flex: 1 1 0; min-height: 0; min-width: 0; display: flex; flex-direction: column; overflow: hidden;
+  background: var(--c-panel); border: var(--border) solid var(--c-line); border-radius: var(--radius);
+}
+.pg-teach-root .pg-teach-file {
+  flex-wrap: wrap; min-height: calc(9.8 * var(--mm)); padding: var(--gap-s) var(--gap);
+  border-bottom: var(--border) solid var(--c-line);
+}
+.pg-teach-root .pg-teach-file .ui-btn { flex: none; padding: 0 var(--gap); font-size: var(--font-head); }
+.pg-teach-root .pg-teach-file .pg-teach-name { font-size: var(--font-body); }
+.pg-teach-root .pg-teach-name { flex: 0 1 auto; min-width: calc(20 * var(--mm)); max-width: calc(50 * var(--mm)); }
+.pg-teach-dirty { flex: none; white-space: nowrap; font-size: var(--font-head); font-weight: 700; color: var(--c-text-dim); }
+.pg-teach-dirty--on { color: var(--c-error); }
+/* the step count gives way first, "● NOT SAVED" stays whole */
+.pg-teach-root .pg-teach-file .pg-teach-count {
+  flex: 1 1 0; min-width: 0; margin-left: calc(-1 * var(--gap-s)); overflow: hidden; text-overflow: ellipsis;
+  font-size: var(--font-head); font-weight: 500; color: var(--c-text-dim);
+}
+.pg-teach-3d { flex: none; display: flex; align-items: center; gap: var(--gap-s); }
+.pg-teach-3d__k { font-size: var(--font-head); font-weight: 700; color: var(--c-text-dim); }
+.pg-teach-3d__seg { display: flex; gap: var(--gap-s); }
+.pg-teach-root .pg-teach-3d__seg .ui-btn { padding: 0 var(--gap-s); }
+.pg-teach-root .pg-teach-body { gap: 0; }
+.pg-teach-root .pg-teach-body--split .pg-teach-view { border-top: var(--border) solid var(--c-line); }
+.pg-teach-root .pg-teach-view { border-radius: 0; }
+/* the step table is the panel's body: no second frame, mono rows (draft .tr) */
+.pg-teach-root .pg-teach-table { min-height: calc(3 * var(--btn-min)); }
+.pg-teach-root .pg-teach-table .ui-table { border: none; border-radius: 0; height: 100%; }
+.pg-teach-root .pg-teach-table th { font-size: var(--font-head); }
+.pg-teach-root .pg-teach-table td { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-weight: 500; }
+.pg-teach-root .pg-teach-table .pg-program-type { font-weight: 600; }
+/* "the new step goes here": the dashed amber line under the row a TEACH / Add lands after; its text keeps its colour */
+.pg-teach-root .pg-teach-table .ui-row--insert td { color: inherit; border-bottom: calc(2 * var(--border)) dashed var(--c-insert); }
+.pg-teach-root .pg-teach-table .ui-row--insert.ui-row--selected td { color: var(--c-sel-text); }
+
+/* the read-out bar (draft: "J 11.40 7.06 ..." left, "X ... Y ... Z ... R ..." right, mono) */
+.pg-teach-ro {
+  flex: none; min-height: calc(8.8 * var(--mm)); min-width: 0; padding: var(--gap-s) var(--pad);
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--pad);
+  background: var(--c-panel); border: var(--border) solid var(--c-line); border-radius: var(--radius);
+  font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--font-head); font-weight: 500; line-height: 1.2;
+}
+.pg-teach-ro__j { display: flex; flex-wrap: wrap; gap: 0 var(--gap); min-width: 0; }
+.pg-teach-ro__k { font-weight: 600; color: var(--c-text-dim); }
+.pg-teach-ro__v--z1 { color: var(--c-zone-1); }
+.pg-teach-ro__v--z2 { color: var(--c-zone-2); }
+.pg-teach-ro__p { white-space: pre; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* tools (draft: speed row, big amber TEACH, the edit keys two by two filling the column) */
+.pg-teach-root .pg-teach-tools .ui-btn { font-size: var(--font-head); font-weight: 600; }
+.pg-teach-root .pg-teach-tools .pg-jog-speed {
+  grid-template-columns: auto minmax(var(--btn-min), 1fr) auto minmax(var(--btn-min), 1fr); align-items: center;
+  min-height: calc(7.8 * var(--mm));
+}
+.pg-teach-root .pg-teach-tools .pg-jog-speed > .ui-btn { font-size: var(--font-large); font-weight: 600; min-height: calc(7.8 * var(--mm)); }
+.pg-teach-root .pg-teach-tools .pg-jog-speed > .ui-btn:first-child { grid-column: 2; grid-row: 1; }
+.pg-teach-root .pg-teach-tools .pg-jog-speed > .ui-btn:last-child { grid-column: 4; grid-row: 1; }
+.pg-teach-root .pg-teach-tools .pg-jog-speed .ui-field { display: contents; }
+.pg-teach-root .pg-teach-tools .pg-jog-speed .ui-field__label {
+  grid-column: 1; grid-row: 1; font-size: var(--font-head); font-weight: 700; color: var(--c-text-dim); line-height: 1.1;
+}
+.pg-teach-root .pg-teach-tools .pg-jog-speed .ui-field__value {
+  grid-column: 3; grid-row: 1; min-width: var(--btn-min); justify-content: center; padding: 0 var(--gap-s);
+  border-color: transparent; background: transparent; font-size: var(--font-body); font-weight: 600;
+}
+.pg-teach-root .pg-teach-cart .ui-field { width: 100%; justify-content: space-between; }
+.pg-teach-root .pg-teach-cart .ui-field__label,
+.pg-teach-root .pg-teach-label { font-size: var(--font-head); font-weight: 700; color: var(--c-text-dim); }
+.pg-teach-root .pg-teach-teach { flex: none; min-height: calc(14.2 * var(--mm)); line-height: 1.25; }
+.pg-teach-root .pg-teach-teach .pg-teach-teach__big { font-size: var(--font-large); font-weight: 700; letter-spacing: 0.04em; }
+.pg-teach-root .pg-teach-teach .pg-teach-teach__small { font-size: var(--font-head); font-weight: 600; }
+.pg-teach-root .pg-teach-two { flex: 1 1 auto; grid-auto-rows: minmax(var(--btn-min), 1fr); }
+.pg-teach-root .pg-teach-two .ui-btn { font-size: var(--font-head); white-space: normal; line-height: 1.1; }
+.pg-teach-root .pg-teach-recspeed .ui-field { justify-content: space-between; }
+.pg-teach-root .pg-teach-recspeed .ui-field__label { font-size: var(--font-head); font-weight: 700; }
+/* the other pages of the group (JOG ›, PROGRAM ›) in place of the shell's sub-tab row (wide layouts) */
+.pg-teach-root .pg-teach-group { flex: none; grid-auto-rows: var(--btn-min); }
+.pg-teach-root .pg-teach-group .ui-btn { text-transform: uppercase; }
+
+/* jog column (draft: JOINT / XYZ / TOOL over six rows of mono "J1 −" / "J1 +" filling the height). The pad's own
+ * read-out column is hidden here - the values are in the read-out bar; the two hold columns keep their 19 mm. */
+.pg-teach-root .pg-teach-pad { align-self: stretch; min-height: 0; }
+.pg-teach-root .pg-teach-modes .ui-btn { min-height: calc(8.5 * var(--mm)); font-size: var(--font-head); font-weight: 700; }
+.pg-teach-root .pg-teach-pad .pg-jog-cell { display: none; }
+.pg-teach-root .pg-teach-pad .pg-jog-grid,
+.pg-teach-root--left .pg-teach-pad .pg-jog-grid {
+  flex: 1 1 auto; grid-template-columns: var(--pg-jog-btn-w) var(--pg-jog-btn-w);
+  grid-template-rows: repeat(6, minmax(var(--jog-btn-min), 1fr)); grid-auto-rows: minmax(var(--jog-btn-min), 1fr);
+}
+.pg-teach-root .pg-teach-pad .pg-jog-grid > .ui-btn--jog {
+  font-family: var(--font-mono); font-size: calc(3.9 * var(--mm)); font-weight: 600; line-height: 1.1;
+}
+
+/* ---- RUN ---- */
+.pg-run-info { flex: 0 0 calc(52 * var(--mm)); min-width: 0; display: flex; flex-direction: column; gap: var(--gap); }
+.pg-run-counter { padding: var(--gap) var(--pad); border-radius: var(--radius); background: var(--c-surface-2); display: flex; flex-direction: column; gap: var(--gap-s); }
+.pg-run-counter--none { font-size: var(--font-small); color: var(--c-text-dim); }
+.pg-run-counter__name { font-size: var(--font-small); font-weight: 700; color: var(--c-text-dim); }
+.pg-run-counter__val { font-family: var(--font-mono); font-size: calc(9 * var(--mm)); font-weight: 600; line-height: 1.05; }
+.pg-run-counter__line { font-size: var(--font-small); font-weight: 600; }
+.pg-run-bar { height: calc(2.5 * var(--mm)); border: var(--border) solid var(--c-border); border-radius: var(--radius); background: var(--c-surface); overflow: hidden; }
+.pg-run-bar__fill { height: 100%; background: var(--c-ok-fill); }
+.pg-run-what { font-weight: 600; overflow-wrap: anywhere; }
+.pg-run-what--run { color: var(--c-text); }
+.pg-run-what--warn { color: var(--c-warn-fg); }
+.pg-run-what--ok { color: var(--c-ok); }
+.pg-run-what--error { color: var(--c-error); }
+.pg-run-kv { display: flex; justify-content: space-between; gap: var(--gap); font-size: var(--font-small); border-bottom: var(--border) solid var(--c-border); padding-bottom: var(--gap-s); }
+.pg-run-kv > :first-child { color: var(--c-text-dim); font-weight: 700; }
+.pg-run-keys { flex: 0 0 calc(40 * var(--mm)); min-width: 0; display: flex; flex-direction: column; gap: var(--gap); }
+.pg-run-big { min-height: calc(24 * var(--mm)); font-size: var(--font-huge); font-weight: 800; }
+.pg-run-mid { min-height: calc(18 * var(--mm)); font-size: var(--font-large); font-weight: 800; }
+.pg-run-hint { margin: 0; font-size: var(--font-small); color: var(--c-text-dim); }
+.pg-jog-speed { display: flex; align-items: flex-end; gap: var(--gap); }
+.pg-jog-speed > .ui-btn { min-width: var(--btn-min); padding: 0; font-size: var(--font-large); font-weight: 700; }
+
+/* one column (800 px wide): the tools and the pad keep the top, the pad at its edge; the program goes below */
+/* was @media (max-width: 999.98px) - by data-layout since 2026-11-23 */
+:root:is([data-layout="one"], [data-layout="monitor"]) .pg-teach-root, :root:is([data-layout="one"], [data-layout="monitor"]) .pg-run-root { flex-wrap: wrap; align-content: flex-start; overflow: auto; }
+:root:is([data-layout="one"], [data-layout="monitor"]) .pg-teach-left, :root:is([data-layout="one"], [data-layout="monitor"]) .pg-run-left { order: 2; flex: 1 1 100%; min-height: calc(70 * var(--mm)); }
+:root:is([data-layout="one"], [data-layout="monitor"]) .pg-teach-tools { flex: 1 1 calc(40 * var(--mm)); }
+:root:is([data-layout="one"], [data-layout="monitor"]) .pg-run-info { flex: 1 1 calc(40 * var(--mm)); }
+
+
+/* POINTS: the table, and - on request - the 3D view beside it; MONITOR: the 3D view beside the read-outs */
+.pg-points-mid { min-width: 0; min-height: 0; display: grid; gap: var(--gap); grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.pg-points-mid--3d { grid-template-columns: minmax(0, 1.4fr) minmax(calc(50 * var(--mm)), 1fr); }
+.pg-points-view { min-height: calc(30 * var(--mm)); }
+.pg-monitor-view { flex: 2 1 calc(60 * var(--mm)); align-self: stretch; min-height: calc(50 * var(--mm)); }
+/* was @media (max-width: 999.98px) - by data-layout since 2026-11-23 */
+:root:is([data-layout="one"], [data-layout="monitor"]) .pg-points-mid--3d { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(calc(40 * var(--mm)), 1fr); }
+
+
+/* ======================================================================================================
+ * RUN page, draft look (2026-11-22) - OWNER: the run page. Everything below is pg-run- and overrides the
+ * older pg-run- rules above where they meet. Draft (1280x800 at 5.9 px/mm), right-handed:
+ *   [ step list panel | 39 mm: 3D toggle 10 + PRODUCTION panel | 41 mm: PROGRAM 9.2, RUN 20.3, PAUSE 15.3,
+ *     ONE STEP 10.8, ..., loop ]   - "jog side: left" mirrors the row so RUN / PAUSE follow the hand.
+ * ====================================================================================================== */
+.pg-run-page { height: 100%; min-height: 0; min-width: 0; display: flex; gap: var(--gap); }
+.pg-run-page--left { flex-direction: row-reverse; }
+.pg-run-ellipsis { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- the step list panel (draft .pn + .hd + mono .tr rows) ---- */
+.pg-run-list { flex: 1 1 0; min-width: 0; min-height: 0; overflow: hidden; }
+.pg-run-list__head { justify-content: flex-start; }
+.pg-run-list__title { flex: 1 1 0; text-transform: uppercase; }
+.pg-run-list__count { flex: none; font-weight: 600; white-space: nowrap; }
+.pg-run-table { flex: 1 1 0; min-height: 0; }
+.pg-run-list .ui-table { border: none; border-radius: 0; background: transparent; }
+.pg-run-list .ui-table thead { display: none; }
+.pg-run-list .ui-table td { font-family: var(--font-mono); font-size: var(--font-body); font-weight: 500; white-space: nowrap; }
+.pg-run-list .ui-table td .pg-program-type { font-weight: 600; }
+.pg-run-view { flex: 1 1 0; min-height: calc(30 * var(--mm)); border-radius: 0; }
+.pg-run-flight { display: inline-block; min-width: calc(6 * var(--mm)); font-weight: 600; }
+/* the step in flight = the draft's .sel row; while running, a selection is only an outline (it is not "here") */
+.pg-run-list .ui-table .pg-run-row--cur, .pg-run-list .ui-table .ui-row--active { background: var(--c-sel); outline: none; }
+.pg-run-list .ui-table .pg-run-row--cur td, .pg-run-list .ui-table .pg-run-row--cur td *,
+.pg-run-list .ui-table .ui-row--active td, .pg-run-list .ui-table .ui-row--active td * { color: var(--c-sel-text); }
+.pg-run-page--running .pg-run-list .ui-row--selected:not(.ui-row--active) { background: transparent; color: var(--c-text);
+  outline: var(--border) dashed var(--c-accent-fg); outline-offset: calc(-1 * var(--border)); }
+.pg-run-page--running .pg-run-list .ui-row--selected:not(.ui-row--active) td { color: var(--c-text); }
+
+/* ---- middle: 3D toggle over the PRODUCTION panel ---- */
+.pg-run-mid { flex: 0 0 calc(39 * var(--mm)); min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--gap); }
+.pg-run-3d { flex: none; min-height: calc(10 * var(--mm)); font-size: var(--font-body); text-transform: uppercase; }
+.pg-run-prod { flex: 1 1 0; min-height: 0; overflow: hidden; }
+.pg-run-prod__head { text-transform: uppercase; }
+.pg-run-stat {
+  flex: 1 1 0; min-height: var(--btn-min); display: flex; align-items: center; justify-content: space-between; gap: var(--gap);
+  padding: 0 var(--pad); border-bottom: var(--border-thin) solid var(--c-line); min-width: 0;
+}
+.pg-run-stat:last-child { border-bottom: none; }
+.pg-run-stat__label { flex: none; font-size: var(--font-head); font-weight: 700; color: var(--c-text-dim); text-transform: uppercase; }
+.pg-run-stat__val { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: calc(3.05 * var(--mm)); font-weight: 600; text-align: right; }
+/* the counter row: label and "v / target" on one line, a thin bar under them (flex-wrap) */
+.pg-run-stat--counter { flex-wrap: wrap; align-content: center; row-gap: var(--gap-s); }
+.pg-run-stat--counter .pg-run-stat__label { flex: 0 1 auto; }
+.pg-run-stat--counter .pg-run-bar { flex: 1 1 100%; height: calc(1.2 * var(--mm)); }
+.pg-run-stat__line { font-size: var(--font-small); font-weight: 600; color: var(--c-text-dim); }
+.pg-run-stat--none { font-size: var(--font-small); color: var(--c-text-dim); }
+.pg-run-stat .pg-run-bar { border-width: var(--border-thin); border-color: var(--c-line); background: var(--c-off); }
+.pg-run-bar__fill { background: var(--c-on); }
+.pg-run-stat--what { flex: 1 1 0; justify-content: flex-start; }
+.pg-run-stat--what .pg-run-what { min-width: 0; font-size: var(--font-body); font-weight: 600;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+
+/* ---- keys at the screen edge: PROGRAM ▾, RUN 120 px, PAUSE 90 px, ONE STEP, loop ---- */
+.pg-run-page .pg-run-keys { flex: 0 0 calc(41 * var(--mm)); min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--gap); }
+.pg-run-keys .ui-btn { min-width: 0; }
+.pg-run-prog { flex: none; min-height: calc(9.2 * var(--mm)); padding: 0 var(--pad); font-weight: 700; text-transform: uppercase; }
+.pg-run-page .pg-run-big { flex: none; min-height: calc(20.3 * var(--mm)); font-size: var(--font-huge); font-weight: 700; text-transform: uppercase; }
+.pg-run-big--on:disabled { opacity: 1; }                 /* the draft's green RUN: the program is running */
+.pg-run-pause { flex: none; min-height: calc(15.3 * var(--mm)); font-size: calc(4.1 * var(--mm)); font-weight: 700; text-transform: uppercase; }
+.pg-run-one { flex: none; min-height: calc(10.8 * var(--mm)); font-size: calc(2.9 * var(--mm)); white-space: normal; text-align: center; text-transform: uppercase; }
+.pg-run-fill { flex: 1 1 0; min-height: 0; }
+.pg-run-loop { flex: none; display: flex; flex-direction: column; gap: var(--gap); min-width: 0; }
+.pg-run-loop .ui-toggle { width: 100%; min-height: calc(9.8 * var(--mm)); text-transform: uppercase; }
+.pg-run-loop .ui-field { width: 100%; justify-content: space-between; }
+.pg-run-loop .ui-field__value { min-height: calc(9.8 * var(--mm)); flex: 0 1 calc(18 * var(--mm)); }
+
+/* one column (800 px wide): the keys and the production panel on top (keys at the edge), the list below */
+/* was @media (max-width: 999.98px) - by data-layout since 2026-11-23 */
+:root:is([data-layout="one"], [data-layout="monitor"]) .pg-run-page { display: grid; grid-template-columns: minmax(0, 1fr) calc(50 * var(--mm));
+    grid-template-rows: auto minmax(calc(60 * var(--mm)), 1fr); grid-template-areas: "mid keys" "list list"; overflow: auto; }
+:root:is([data-layout="one"], [data-layout="monitor"]) .pg-run-page--left { grid-template-columns: calc(50 * var(--mm)) minmax(0, 1fr); grid-template-areas: "keys mid" "list list"; }
+:root:is([data-layout="one"], [data-layout="monitor"]) .pg-run-list { grid-area: list; }
+:root:is([data-layout="one"], [data-layout="monitor"]) .pg-run-mid { grid-area: mid; }
+:root:is([data-layout="one"], [data-layout="monitor"]) .pg-run-page .pg-run-keys { grid-area: keys; }
+:root:is([data-layout="one"], [data-layout="monitor"]) .pg-run-fill { display: none; }
+

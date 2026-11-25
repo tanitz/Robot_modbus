@@ -1,0 +1,51 @@
+﻿Label Name,Data Type,Class,Assign (Device/Label),Initial Value,Constant,Remark
+M_Alarm_Prev,Bit,VAR_GLOBAL,,,,v3.4 new
+M_Alarm_Trig,Bit,VAR_GLOBAL,,,,v3.4 new
+M_All_AxStop,Bit,VAR_GLOBAL,,,,v3.4 new
+M_Any_Busy,Bit,VAR_GLOBAL,,,,v3.4 new
+M_Cmd_Rej,Bit,VAR_GLOBAL,,,,v3.4 new
+M_CtRej_Stop,Bit,VAR_GLOBAL,,,,v3.4 new
+M_CtSeen1,Bit,VAR_GLOBAL,,,,v3.4 final: axis seen BUSY since CT arm (section 24) - must NOT be retained
+M_CtSeen2,Bit,VAR_GLOBAL,,,,v3.4 final: axis seen BUSY since CT arm (section 24) - must NOT be retained
+M_CtSeen3,Bit,VAR_GLOBAL,,,,v3.4 final: axis seen BUSY since CT arm (section 24) - must NOT be retained
+M_CtSeen4,Bit,VAR_GLOBAL,,,,v3.4 final: axis seen BUSY since CT arm (section 24) - must NOT be retained
+M_CtSeen5,Bit,VAR_GLOBAL,,,,v3.4 final: axis seen BUSY since CT arm (section 24) - must NOT be retained
+M_CtSeen6,Bit,VAR_GLOBAL,,,,v3.4 final: axis seen BUSY since CT arm (section 24) - must NOT be retained
+M_EStop,Bit,VAR_GLOBAL,,,,v3.4 new
+M_EStop_Prev,Bit,VAR_GLOBAL,,,,v3.4 new
+M_EStop_Trig,Bit,VAR_GLOBAL,,,,v3.4 new
+M_HB_Init,Bit,VAR_GLOBAL,,,,v3.4 B: heartbeat stale start at power-up - must NOT be retained
+M_HB_Lost_Prev,Bit,VAR_GLOBAL,,,,v3.4 new
+M_HB_Trig,Bit,VAR_GLOBAL,,,,v3.4 new
+M_HB_Trip,Bit,VAR_GLOBAL,,,,v3.4 new
+M_Pause_Allow,Bit,VAR_GLOBAL,,,,v3.4 new
+M_Pause_Pend,Bit,VAR_GLOBAL,,,,v3.4 new
+M_Pause_Ready,Bit,VAR_GLOBAL,,,,v3.4 new
+M_Pause_Rel,Bit,VAR_GLOBAL,,,,v3.4 new
+M_SrvOff_Pend,Bit,VAR_GLOBAL,,,,v3.4 new
+M_Start_Inhibit,Bit,VAR_GLOBAL,,,,v3.4 new
+M_Stop_Latch,Bit,VAR_GLOBAL,,,,v3.4 new
+M_Stop_Trig,Bit,VAR_GLOBAL,,,,v3.4 new
+M_Target_OK,Bit,VAR_GLOBAL,,,,v3.4 new
+M_Tgt_Raw_OK,Bit,VAR_GLOBAL,,,,v3.4 new
+Cmd_Rej_Seq,Double Word [Signed],VAR_GLOBAL,,,,v3.4 C: Cmd_Seq of the last refused point_move
+Last_Reject,Double Word [Signed],VAR_GLOBAL,D184,,,"v3.4 C: why the last CT/point_move command was refused (0=accepted, 1..8) -> PC reads D184"
+Pause_Min_Cnt,Double Word [Signed],VAR_GLOBAL,,,,v3.4 D: pause minimum-hold / settle countdown
+Servo_Off_Cap_Scans,Double Word [Signed],VAR_GLOBAL,,,,v3.4 A tunable: delayed servo-off cap (scans)
+Servo_Off_Cnt,Double Word [Signed],VAR_GLOBAL,,,,v3.4 A: servo-off countdown
+Stop_Cap_Cnt,Double Word [Signed],VAR_GLOBAL,,,,v3.4 A: stop give-up countdown
+Stop_GiveUp_Scans,Double Word [Signed],VAR_GLOBAL,,,,v3.4 A tunable: stop latch give-up cap (scans)
+Stop_MinHold_Scans,Double Word [Signed],VAR_GLOBAL,,,,"v3.4 A tunable: min stop hold (scans), set in section 3.5"
+Stop_Min_Cnt,Double Word [Signed],VAR_GLOBAL,,,,v3.4 A: stop min-hold countdown
+Tgt_Max_J1,FLOAT [Single Precision],VAR_GLOBAL,,,,"v3.4 C: wire-frame target limit (deg), set in section 5"
+Tgt_Max_J2,FLOAT [Single Precision],VAR_GLOBAL,,,,"v3.4 C: wire-frame target limit (deg), set in section 5"
+Tgt_Max_J3,FLOAT [Single Precision],VAR_GLOBAL,,,,"v3.4 C: wire-frame target limit (deg), set in section 5"
+Tgt_Max_J4,FLOAT [Single Precision],VAR_GLOBAL,,,,"v3.4 C: wire-frame target limit (deg), set in section 5"
+Tgt_Max_J5,FLOAT [Single Precision],VAR_GLOBAL,,,,"v3.4 C: wire-frame target limit (deg), set in section 5"
+Tgt_Max_J6,FLOAT [Single Precision],VAR_GLOBAL,,,,"v3.4 C: wire-frame target limit (deg), set in section 5"
+Tgt_Min_J1,FLOAT [Single Precision],VAR_GLOBAL,,,,"v3.4 C: wire-frame target limit (deg), set in section 5"
+Tgt_Min_J2,FLOAT [Single Precision],VAR_GLOBAL,,,,"v3.4 C: wire-frame target limit (deg), set in section 5"
+Tgt_Min_J3,FLOAT [Single Precision],VAR_GLOBAL,,,,"v3.4 C: wire-frame target limit (deg), set in section 5"
+Tgt_Min_J4,FLOAT [Single Precision],VAR_GLOBAL,,,,"v3.4 C: wire-frame target limit (deg), set in section 5"
+Tgt_Min_J5,FLOAT [Single Precision],VAR_GLOBAL,,,,"v3.4 C: wire-frame target limit (deg), set in section 5"
+Tgt_Min_J6,FLOAT [Single Precision],VAR_GLOBAL,,,,"v3.4 C: wire-frame target limit (deg), set in section 5"

@@ -1,0 +1,249 @@
+/* ui.css - OWNER: UI implementer A. Styles of the shared primitives in
+ * js/ui/ and js/services/ (buttons, hold buttons, fields, tables, leds,
+ * keypad, keyboard, toasts, dialogs). Every size comes from tokens.css -
+ * there is no raw px / rem size in this file. The look is the approved
+ * pendant draft (Main.dc.html): buttons .b (2 px line border, 4 px radius,
+ * weight 600), amber .a, red-outlined .d, green .gn, panels .pn with a header
+ * strip .hd, table rows .tr with the amber selected row .sel and the dashed
+ * insert marker .ins, ON / OFF pills .p1 / .p0, modal overlay 0.55 black. */
+*, *::before, *::after { box-sizing: border-box; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden;          /* no page-level scrolling */
+  background: var(--c-bg); color: var(--c-text);
+  font-family: var(--font-family); font-size: var(--font-body); line-height: 1.25;
+  -webkit-user-select: none; user-select: none; touch-action: manipulation;
+  overscroll-behavior: none; -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
+}
+button { font: inherit; color: inherit; margin: 0; }
+h3 { margin: 0; font-size: var(--font-body); }
+p { margin: 0; }
+:focus { outline: none; }
+:focus-visible { outline: var(--focus-ring) solid var(--c-accent); outline-offset: calc(-1 * var(--focus-ring)); }
+
+/* scroll frames: long content scrolls inside its own frame, never the page */
+.ui-scroll {
+  overflow: auto; min-height: 0; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  scrollbar-width: auto; scrollbar-color: var(--c-border) transparent; touch-action: pan-x pan-y;
+}
+.ui-scroll::-webkit-scrollbar { width: var(--scrollbar); height: var(--scrollbar); }
+.ui-scroll::-webkit-scrollbar-thumb { background: var(--c-border); border-radius: var(--radius); }
+.ui-scroll::-webkit-scrollbar-track { background: transparent; }
+.ui-small { font-size: var(--font-small); color: var(--c-text-dim); }
+
+/* ---- buttons ---- */
+.ui-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--gap-s);
+  min-width: var(--btn-min); min-height: var(--btn-min);
+  padding: 0 var(--pad); border: var(--border) solid var(--c-line); border-radius: var(--radius);
+  background: var(--c-btn); color: var(--c-btn-text); font-weight: 600; line-height: 1.15;
+  white-space: nowrap; cursor: pointer; touch-action: manipulation;
+}
+.ui-btn:active:not(:disabled):not([aria-disabled="true"]) { background: var(--c-surface-3); }
+.ui-btn:disabled, .ui-btn[aria-disabled="true"], .ui-btn--disabled { opacity: 0.45; cursor: default; }
+.ui-btn--primary { background: var(--c-accent); color: var(--c-accent-text); font-weight: 700; }
+.ui-btn--primary:active:not(:disabled):not([aria-disabled="true"]) { background: var(--c-accent); filter: brightness(0.85); }
+/* danger = the draft's .d: red outline and red text on the normal button face */
+.ui-btn--danger { color: var(--c-error); border-color: var(--c-stop); }
+.ui-btn--warn { background: var(--c-warn); color: var(--c-warn-text); border-color: var(--c-warn); }
+.ui-btn--ok { background: var(--c-ok-fill); color: var(--c-ok-fill-text); }
+/* a page's 3D slot: the shell lays the viewer over it (app.js) */
+.ui-viewslot { position: relative; min-width: 0; min-height: 0; background: var(--c-viewer-bg); border-radius: var(--radius); }
+.ui-mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+/* Hold-to-run buttons (docs/WEB.md 3.3): the browser must not turn a held
+ * finger into a pan (pointercancel), a long-press menu or a text selection. */
+.ui-btn--jog {
+  min-width: var(--jog-btn-min); min-height: var(--jog-btn-min); font-weight: 600;
+  touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none;
+}
+.ui-btn--held, .ui-btn--held:active:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--c-accent); color: var(--c-accent-text);
+}
+.ui-btn--stop {
+  min-width: calc(2 * var(--stop-min)); min-height: var(--stop-min);
+  background: var(--c-stop); color: var(--c-stop-text); border-color: var(--c-stop);
+  font-size: var(--font-huge); font-weight: 700; letter-spacing: 0.07em; touch-action: none;
+}
+.ui-btn--stop:active:not(:disabled):not([aria-disabled="true"]), .ui-btn--stop.ui-btn--fired { background: var(--c-stop); filter: brightness(0.75); }
+
+/* ---- layout helpers: wrap, never shrink a control ---- */
+.ui-rowbox { display: flex; align-items: center; gap: var(--gap); min-width: 0; }
+.ui-rowbox--wrap { flex-wrap: wrap; }
+.ui-colbox { display: flex; flex-direction: column; gap: var(--gap); min-width: 0; }
+/* panels (draft .pn / .hd): Section is one; .ui-panel / .ui-panel__head / .ui-panel__body are for page markup */
+.ui-section, .ui-panel {
+  display: flex; flex-direction: column; min-width: 0;
+  background: var(--c-panel); border: var(--border) solid var(--c-line); border-radius: var(--radius);
+}
+.ui-section__head, .ui-panel__head {
+  flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--gap); min-width: 0;
+  min-height: var(--panel-head-h); padding: var(--gap-s) var(--pad); border-bottom: var(--border) solid var(--c-line);
+  font-size: var(--font-head); font-weight: 700; color: var(--c-text-dim);
+}
+.ui-section__title { font-size: var(--font-head); font-weight: 700; color: var(--c-text-dim); text-transform: uppercase; letter-spacing: 0.02em; }
+.ui-section__actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--gap); }
+.ui-section__body, .ui-panel__body { min-width: 0; padding: var(--gap) var(--pad); }
+/* stacked panels keep the 1.5 mm gap of the draft also where the page's container has none */
+.ui-section + .ui-section { margin-top: var(--gap); }
+
+/* ON / OFF pills (draft .pill .p1 / .p0) */
+.ui-pill {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: var(--pill-w); height: var(--pill-h);
+  padding: 0 var(--gap-s); border-radius: calc(0.5 * var(--mm)); background: var(--c-off); color: var(--c-off-text);
+  font-family: var(--font-mono); font-size: var(--font-small); font-weight: 600; white-space: nowrap;
+}
+.ui-pill--on { background: var(--c-on); color: var(--c-on-text); }
+
+/* ---- tabs: wrap onto further rows, never scroll sideways (WEB.md 6) ---- */
+.ui-tabs { display: flex; flex-wrap: wrap; gap: var(--gap); min-width: 0; }
+.ui-tab { flex: 1 1 auto; padding: 0 var(--gap); }
+.ui-tab--active, .ui-tab--active:active:not(:disabled) { background: var(--c-accent); color: var(--c-accent-text); font-weight: 700; }
+
+/* ---- fields ---- */
+.ui-field { display: inline-flex; align-items: center; gap: var(--gap-s); min-width: 0; }
+.ui-field__label { color: var(--c-text-dim); font-size: var(--font-small); }
+.ui-field__value {
+  min-width: calc(2 * var(--btn-min)); justify-content: flex-end; text-align: right; font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.ui-field__value--text { justify-content: flex-start; text-align: left; font-family: var(--font-family); overflow: hidden; text-overflow: ellipsis; }
+.ui-field__value--select { justify-content: space-between; }
+.ui-field__caret { color: var(--c-text-dim); font-size: var(--font-small); }
+.ui-field__unit { font-family: var(--font-family); }
+.ui-input {
+  min-height: var(--btn-min); width: 100%; min-width: 0; padding: 0 var(--pad); font: inherit; font-weight: 600; color: var(--c-btn-text);
+  background: var(--c-btn); border: var(--border) solid var(--c-line); border-radius: var(--radius);
+  -webkit-user-select: text; user-select: text;
+}
+.ui-input:focus, .ui-input--active { border-color: var(--c-accent); }
+.ui-input--error { border-color: var(--c-error); }
+.ui-toggle { gap: var(--gap); justify-content: flex-start; }
+.ui-toggle__track {
+  flex: none; display: inline-flex; align-items: center; width: calc(7 * var(--mm)); height: calc(4 * var(--mm));
+  padding: calc(0.5 * var(--mm)); border-radius: calc(2 * var(--mm)); background: var(--c-led-off);
+}
+.ui-toggle__knob { width: calc(3 * var(--mm)); height: calc(3 * var(--mm)); border-radius: 50%; background: var(--c-off-text); }
+.ui-toggle--on .ui-toggle__track { background: var(--c-on); justify-content: flex-end; }
+.ui-toggle--on .ui-toggle__knob { background: var(--c-on-text); }
+
+/* ---- table ---- */
+.ui-table { border: var(--border) solid var(--c-line); border-radius: var(--radius); max-height: 100%; background: var(--c-panel); }
+.ui-table table { width: 100%; border-collapse: collapse; }
+/* the header row = the panel's header strip (draft .hd) */
+.ui-table th {
+  position: sticky; top: 0; z-index: 1; background: var(--c-panel); color: var(--c-text-dim);
+  font-size: var(--font-head); font-weight: 700; text-align: left; white-space: nowrap;
+  height: var(--panel-head-h); box-shadow: inset 0 calc(-1 * var(--border)) 0 var(--c-line);
+}
+.ui-table th, .ui-table td { padding: 0 var(--pad); }
+.ui-table td { height: var(--row-h); border-bottom: var(--border-thin) solid var(--c-line); font-weight: 500; }
+.ui-table tr:last-child td { border-bottom: none; }
+.ui-table__empty td { color: var(--c-text-dim); font-size: var(--font-small); text-align: center; }
+.ui-row--tap { cursor: pointer; }
+.ui-row--tap td { height: var(--btn-min); }             /* rows that are tap targets: >= 9 mm */
+/* the selected row: amber, dark text - also over a page's coloured cell text (draft .sel) */
+.ui-row--selected { background: var(--c-sel); color: var(--c-sel-text); }
+.ui-table .ui-row--selected td, .ui-table .ui-row--selected td * { color: var(--c-sel-text); }
+.ui-row--active { outline: var(--border) solid var(--c-accent-fg); outline-offset: calc(-1 * var(--border)); font-weight: 600; }
+.ui-row--active td:first-child { color: var(--c-accent-fg); }
+/* "the new step goes here" (draft .ins): give a row this class through Table rowClass, or any box .ui-insert */
+.ui-row--insert td, .ui-insert { color: var(--c-insert); border-bottom: var(--border) dashed var(--c-insert); }
+
+/* ---- read-outs ---- */
+.ui-led { display: inline-flex; align-items: center; gap: var(--gap-s); white-space: nowrap; }
+.ui-led__dot {
+  flex: none; width: var(--led); height: var(--led); border-radius: 50%; background: var(--c-led-off);
+  border: var(--border) solid var(--c-border);
+}
+.ui-led--on .ui-led__dot { background: var(--c-led-on); border-color: var(--c-led-on); }
+.ui-led--on.ui-led--out .ui-led__dot { background: var(--c-out-on); border-color: var(--c-out-on); }
+.ui-led--on.ui-led--warn .ui-led__dot { background: var(--c-warn); border-color: var(--c-warn); }
+.ui-led--on.ui-led--error .ui-led__dot { background: var(--c-error); border-color: var(--c-error); }
+.ui-badge {
+  display: inline-flex; align-items: center; padding: 0 var(--gap); min-height: calc(4 * var(--mm));
+  border-radius: calc(0.5 * var(--mm)); background: var(--c-off); color: var(--c-off-text); font-size: var(--font-small); font-weight: 600; white-space: nowrap;
+}
+.ui-badge--ok { background: var(--c-ok-fill); color: var(--c-ok-fill-text); }
+.ui-badge--warn { background: var(--c-warn); color: var(--c-warn-text); }
+.ui-badge--error { background: var(--c-error-fill); color: #fff; }
+.ui-badge--sim { background: var(--c-sim); color: #fff; }
+.ui-badge--real { background: var(--c-real); color: #fff; }
+.ui-value { display: inline-flex; align-items: baseline; gap: var(--gap-s); white-space: nowrap; }
+.ui-value__label { color: var(--c-text-dim); font-size: var(--font-small); }
+.ui-value__num { font-family: var(--font-mono); font-size: var(--font-large); font-variant-numeric: tabular-nums; }
+.ui-value--zone1 .ui-value__num { color: var(--c-zone-1); }
+.ui-value--zone2 .ui-value__num { color: var(--c-zone-2); font-weight: 700; }
+
+/* ---- dialogs, keypad, keyboard, toasts: INSIDE the main area, never over the action bar ---- */
+.ui-dialog-layer {
+  position: absolute; inset: 0; z-index: var(--z-dialog); display: grid; place-items: center; padding: var(--gap);
+  background: var(--c-backdrop);
+}
+.ui-dialog {
+  grid-area: 1 / 1; max-width: 100%; max-height: 100%; overflow: auto; min-width: min(calc(60 * var(--mm)), 100%);
+  background: var(--c-panel); border: var(--border) solid var(--c-line); border-radius: var(--radius);
+  box-shadow: 0 calc(1 * var(--mm)) calc(4 * var(--mm)) var(--c-shadow);
+  overscroll-behavior: contain; touch-action: pan-x pan-y;
+}
+.ui-dialog--under { visibility: hidden; }               /* a dialog below the top one keeps its state */
+.ui-dialog__body { display: flex; flex-direction: column; gap: var(--gap); padding: var(--pad); min-width: 0; }
+/* the title is the dialog's header strip (draft: modal .hd, text colour) */
+.ui-dialog__title {
+  display: flex; align-items: center; min-height: calc(7.8 * var(--mm)); margin: calc(-1 * var(--pad)) calc(-1 * var(--pad)) 0;
+  padding: var(--gap-s) var(--pad); border-bottom: var(--border) solid var(--c-line); font-size: var(--font-body); font-weight: 700;
+}
+.ui-dialog__text { white-space: pre-wrap; overflow-wrap: anywhere; max-width: calc(110 * var(--mm)); -webkit-user-select: text; user-select: text; }
+.ui-dialog__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--gap); }
+.ui-dialog__actions .ui-btn { min-width: calc(2 * var(--btn-min)); }
+.ui-dialog__error { color: var(--c-error); font-size: var(--font-small); min-height: calc(1.25 * var(--font-small)); }
+.ui-select__list { display: flex; flex-direction: column; gap: var(--gap-s); max-height: calc(60 * var(--mm)); }
+.ui-select__option { justify-content: flex-start; text-align: left; flex: none; }
+
+.ui-keypad { width: calc(4 * var(--jog-btn-min) + 3 * var(--gap) + 2 * var(--pad)); max-width: 100%; }
+.ui-keypad__display { display: flex; align-items: center; gap: var(--gap); }
+.ui-keypad__display .ui-input { font-family: var(--font-mono); font-size: var(--font-large); text-align: right; }
+.ui-kbd .ui-keypad__display .ui-input { text-align: left; }
+.ui-keypad__hint { min-height: calc(1.25 * var(--font-small)); }
+.ui-keypad__hint--error { color: var(--c-error); }
+.ui-keypad__keys { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap); }
+.ui-keypad__keys .ui-btn { min-width: 0; min-height: var(--jog-btn-min); padding: 0; font-family: var(--font-mono); font-size: var(--font-large); }
+.ui-keypad__keys .ui-keypad__fn { font-size: var(--font-body); }
+
+/* ten keys of 9 mm with the full 1.5 mm gap between tap targets (ARCHITECTURE 8) = 107.5 mm with the padding */
+.ui-kbd { width: calc(10 * var(--btn-min) + 9 * var(--gap) + 2 * var(--pad)); max-width: 100%; }
+.ui-kbd__keys { display: flex; flex-direction: column; gap: var(--gap); }
+.ui-kbd__row { display: flex; gap: var(--gap); justify-content: center; }
+.ui-kbd__key { flex: 1 1 0; min-width: 0; max-width: calc(1.6 * var(--btn-min)); padding: 0; font-family: var(--font-mono); font-size: var(--font-large); }
+/* a key never shrinks below 9 mm where the ten of a row fit (every layout but monitor-only, < 600 px,
+   where a phone uses its own keyboard: device setting "on-screen keyboard" off) */
+/* was @media (min-width: 600px) - by data-layout since 2026-11-23 */
+:root:not([data-layout="monitor"]) .ui-kbd__key { min-width: var(--btn-min); }
+
+.ui-kbd__key--wide { flex: 1.6 1 0; max-width: none; font-family: var(--font-family); font-size: var(--font-small); }
+.ui-kbd__key--space { flex: 5 1 0; max-width: none; }
+.ui-kbd__key--on { background: var(--c-accent); color: var(--c-accent-text); }
+.ui-kbd [data-key="cancel"] { color: var(--c-error); border-color: var(--c-stop); }
+.ui-form { display: flex; flex-direction: column; gap: var(--gap); }
+.ui-form__row { display: grid; grid-template-columns: minmax(calc(22 * var(--mm)), auto) minmax(0, 1fr); align-items: center; gap: var(--gap); }
+.ui-form__label { color: var(--c-text-dim); font-size: var(--font-small); }
+
+/* Toasts stand at the top of the 3D column, under its view buttons (shell.css .viewer__top), or - in the
+ * monitor-only layout, --main - at the top of the main area: never over the tabbed panel and its jog edge.
+ * A toast lets every tap through to what is under it; only the close button is a tap target. */
+.ui-toasts {
+  position: relative; z-index: var(--z-toast); min-width: 0;
+  display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap); pointer-events: none;
+}
+.ui-toasts--main { position: absolute; left: var(--gap); right: var(--gap); top: var(--gap); align-items: center; }
+.ui-toast {
+  display: flex; align-items: center; gap: var(--gap); max-width: 100%; min-height: var(--btn-min);
+  padding: var(--gap-s) var(--gap-s) var(--gap-s) var(--pad); border-radius: var(--radius);
+  background: var(--c-panel); border: var(--border) solid var(--c-line);
+  box-shadow: 0 calc(0.5 * var(--mm)) calc(2 * var(--mm)) var(--c-shadow);
+  pointer-events: none; overflow-wrap: anywhere;
+}
+.ui-toast__text { flex: 1 1 auto; min-width: 0; max-height: calc(4 * 1.25 * var(--font-body)); overflow: hidden; }
+.ui-toast__count { flex: none; font-size: var(--font-small); opacity: 0.8; }
+.ui-toast__close { flex: none; pointer-events: auto; padding: 0; }
+.ui-toast--warn { border-color: var(--c-warn); background: var(--c-warn); color: var(--c-warn-text); }
+.ui-toast--error { border-color: var(--c-error-fill); background: var(--c-error-fill); color: #fff; }

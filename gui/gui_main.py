@@ -103,9 +103,11 @@ direction sign differs).
 import csv
 import math
 import os
+import signal
 import sys
 import threading
 import time
+import traceback
 from datetime import datetime
 
 import transforms3d
@@ -139,8 +141,9 @@ from PyQt5.QtWidgets import (
 try:
     from .PLC import (
         RAD2DEG, DEG2RAD, NUM_JOINTS, JOINT_NAMES, JN, DEFAULT_INVERT,
-        _CT_MAX_SLOTS, PlcServo, PlcRegisterTable, IOMonitorPanel,
+        CT_MAX_POINTS, PlcServo, PlcRegisterTable, IOMonitorPanel,
         SERVO_MAX_DPS, set_servo_max_dps, set_ui_scale, sx, fpx,
+        check_target_deg, ct_keep_indices,
     )
     from .Jog_controll import (
         JointJogPanel, GoToPosePanel, MonitorPanel, JogModePanel, JogController,
@@ -152,8 +155,9 @@ try:
 except ImportError:                       # run as a plain script (no package)
     from PLC import (
         RAD2DEG, DEG2RAD, NUM_JOINTS, JOINT_NAMES, JN, DEFAULT_INVERT,
-        _CT_MAX_SLOTS, PlcServo, PlcRegisterTable, IOMonitorPanel,
+        CT_MAX_POINTS, PlcServo, PlcRegisterTable, IOMonitorPanel,
         SERVO_MAX_DPS, set_servo_max_dps, set_ui_scale, sx, fpx,
+        check_target_deg, ct_keep_indices,
     )
     from Jog_controll import (
         JointJogPanel, GoToPosePanel, MonitorPanel, JogModePanel, JogController,
@@ -194,6 +198,12 @@ IDLE_TICKS_TO_SETTLE = 5            # x 20 ms = 100 ms of zero velocity
 # velocities (the reason the old velocity-edge auto-trigger was unreliable).
 CT_AUTORUN_POS_EPS = 0.0005        # rad (~0.03 deg) per 20 ms stream tick
 
+# set C: a captured MoveIt plan is only replayed on the servo when its first
+# point is where the servo actually IS (any joint further away than this =
+# the plan was made for another start state: stale plan, arm jogged since,
+# RViz start state edited). The CT block would otherwise open with a jump.
+CT_PLAN_START_TOL_DEG = 0.5
+
 
 # ═══════════════════════════════════════════════════════════════
 # ROS node: joint_states + controller setpoint taps, MoveIt jog client
@@ -220,6 +230,7 @@ class GuiNode(Node):
         self._desired_t = 0.0
         self._busy = False
         self._plan = None               # v1.3: latest planned trajectory (list of ([6 rad], t_s))
+        self.plan_error = ""            # set C: why the newest plan was dropped ("" = it was fine)
         self._plan_seq = 0              # v1.3: bumped on every captured plan (Execute-edge gating)
         self._mux_real = False          # v1.5: True = /joint_states carries PLC actuals
 
@@ -368,13 +379,23 @@ class GuiNode(Node):
             order = [idx[n] for n in JOINT_NAMES]
         except KeyError:
             return
-        plan = []
-        for p in jt.points:
-            pos = [float(p.positions[o]) for o in order]
-            t = p.time_from_start.sec + p.time_from_start.nanosec * 1e-9
-            plan.append((pos, t))
+        plan, err = [], ""
+        try:
+            for p in jt.points:
+                pos = [float(p.positions[o]) for o in order]
+                t = p.time_from_start.sec + p.time_from_start.nanosec * 1e-9
+                plan.append((pos, t))
+        except (IndexError, TypeError, ValueError):
+            # set C: a point with fewer positions than joints used to raise
+            # inside this ROS callback. Drop the plan - and do NOT keep the
+            # previous one as "latest": Run must never replay an older path
+            # than the one the operator just planned.
+            err = (f"the newest plan from MoveIt is malformed (point "
+                   f"{len(plan) + 1} has too few / non-numeric positions)")
+            plan = None
         with self._lock:
             self._plan = plan
+            self.plan_error = err
             self._plan_seq += 1
 
     def latest_plan(self):
@@ -803,6 +824,8 @@ class MainWindow(QMainWindow):
         self._ct_fired_plan_seq = 0      # v1.3: plan version last auto-fired as a CT block
         self._ct_auto_boxes = []         # v1.7: checkboxes ct_auto_arm() ticked for this move
         self._prog_running = False       # v2.1: ProgramPanel owns this while executing
+        self._ct_abort = threading.Event()   # set A: STOP/shutdown -> _ct_worker quits
+        self._prev_estop = False         # set A: E-stop edge detect (status message)
         self.setWindowTitle("robot_mitsu jog + PLC  v2.1 (program page)  [robot_mitsu.launch.py]")
 
         node.bridge.joint_state.connect(self._on_joint_state)
@@ -898,6 +921,16 @@ class MainWindow(QMainWindow):
         self._mg_led = QLabel("move_group: ?")
         self.status.addPermanentWidget(self._mg_led)
 
+        # set C: data files - a save that failed or a file that could not be
+        # loaded is reported, never swallowed. The startup warning waits for
+        # the event loop (the window - and the touch layout's Messages box -
+        # exist by then).
+        self.points.save_failed.connect(self._on_points_save_failed)
+        self.vars.save_failed.connect(self._on_vars_save_failed)
+        warn = [w for w in (self.points.load_warning, self.vars.load_warning) if w]
+        if warn:
+            QTimer.singleShot(0, lambda: self._show_data_warnings(warn))
+
         # Size the window to the minimum both dimensions actually need - the
         # register table now reports a real minimumHeight (all rows, no
         # internal scrollbar), so adjustSize() alone gives the true minimum
@@ -912,6 +945,29 @@ class MainWindow(QMainWindow):
         self._stream_timer = QTimer(self)
         self._stream_timer.setInterval(int(1000 / STREAM_HZ))
         self._stream_timer.timeout.connect(self._stream_tick)
+        # set B: GUI-thread liveness for the PLC heartbeat. Its own timer
+        # (not _stream_tick): a modal box opened from inside that slot keeps
+        # the slot busy, and Qt would not re-fire it while the box is up.
+        self._alive_timer = QTimer(self)
+        self._alive_timer.setInterval(100)
+        self._alive_timer.timeout.connect(self._ui_alive_tick)
+        self._alive_timer.start()
+
+    # ---- set C: data-file problems -----------------------------------------
+    def _show_data_warnings(self, warn):
+        self.status.showMessage("⚠ " + warn[0].splitlines()[0], 15000)
+        QMessageBox.warning(self, "Data file problem", "\n\n".join(warn))
+
+    def _on_points_save_failed(self, msg):
+        # Teach / Update / Rename / Delete are operator clicks - a box is fine
+        self.status.showMessage("⚠ " + msg.splitlines()[0], 15000)
+        QMessageBox.warning(self, "Points not saved", msg)
+
+    def _on_vars_save_failed(self, msg):
+        # may fire from a SET_VAR step inside the sequencer tick: no modal
+        # box there (it would hold the tick), message + event log instead
+        self.log_event('var_save_fail', msg)
+        self.status.showMessage("⚠ " + msg, 15000)
 
     # ---- PLC panel ---------------------------------------------------------
     def _build_plc_group(self):
@@ -1090,6 +1146,9 @@ class MainWindow(QMainWindow):
     # ---- PLC actions --------------------------------------------------------
     def _on_connect(self):
         if self.plc is not None and self.plc.connected:
+            # set A: never drop the link with something still moving / a
+            # jog bit latched - stop + abort the workers first
+            self._safe_stop()
             self._stream_timer.stop()
             self.plc.disconnect()
             self.plc = None
@@ -1151,6 +1210,8 @@ class MainWindow(QMainWindow):
             self.joint_jog.clear_servo()
             self.monitor.clear_joints()
             self.servo_lbl.setText("servo: --")
+            self.servo_lbl.setStyleSheet("")
+            self._prev_estop = False
             self.alarm_lbl.setText("alarm: --")
             self.reg_table.clear_values()
             self.io_panel.refresh(None)
@@ -1196,7 +1257,16 @@ class MainWindow(QMainWindow):
         # Plan+Execute after this point will.
         self._ct_fired_plan_seq = self.node.plan_version()
         if on and self.plc is not None and self.plc.connected:
-            self.plc.arm_position()             # Manual + servo, Follow OFF
+            if not self.plc.arm_position():     # Manual + servo, Follow OFF
+                # set A: refused (alarm / E-stop) - do not enter CT mode;
+                # _on_auto_toggled / ct_auto_arm see _ct_mode False and roll back
+                self._ct_mode = False
+                self.ct_check.blockSignals(True)
+                self.ct_check.setChecked(False)
+                self.ct_check.blockSignals(False)
+                self.status.showMessage(
+                    f"AUTO / CT mode refused: {self.plc.last_error}", 8000)
+                return
             ok, missing = self.plc.ct_arm_ready()
             if ok:
                 self.status.showMessage("CT position mode ARMED - press Plan+Execute in RViz", 5000)
@@ -1211,9 +1281,43 @@ class MainWindow(QMainWindow):
             self.plc.ct_owner(False)
 
     def _on_stop(self):
-        if self.plc is not None:
-            self.plc.stop()
-        self.status.showMessage("STOP sent", 5000)
+        ok = self._safe_stop()
+        self.status.showMessage(
+            "STOP sent" if ok or ok is None else
+            "STOP WRITE FAILED - check the PLC link / use the E-stop", 5000)
+
+    def _safe_stop(self, ui=True):
+        """set A: the ONE stop path - STOP button, window close, Disconnect,
+        the excepthooks and the end of main() all come here.
+          1. tell everything that could start motion behind the stop to
+             quit: program sequencer + MOVEL worker (program._abort), the
+             Cartesian-jog worker and held jog buttons (jog_ctl.abort_all),
+             the CT-block worker (_ct_abort);
+          2. PlcServo.safe_stop(): STOP pulse (D124.2) + clear D126.
+        Non-blocking beyond the two Modbus writes (bounded by
+        MODBUS_TIMEOUT_S each). `ui=False` = called off the Qt thread or
+        after the event loop ended: flags + Modbus only, no widget access.
+        Returns safe_stop()'s result, or None when no PLC is connected."""
+        self._ct_abort.set()
+        jog_ctl = getattr(self, 'jog_ctl', None)
+        if jog_ctl is not None:
+            jog_ctl.abort_all()
+        program = getattr(self, 'program', None)
+        if program is not None:
+            program._abort.set()
+        plc = self.plc
+        ok = None
+        if plc is not None and plc.connected:
+            ok = plc.safe_stop()
+        if ui and program is not None and program._running:
+            program._finish("stopped")
+        return ok
+
+    def closeEvent(self, ev):
+        """set A: closing the window (✕ / Ctrl+Q in the touch layout) must
+        never leave the robot moving or a jog bit latched."""
+        self._safe_stop()
+        super().closeEvent(ev)
 
     # ---- v1.7: one-shot CT auto arm/disarm for Cartesian jog -----------------
     def ct_auto_arm(self):
@@ -1248,24 +1352,56 @@ class MainWindow(QMainWindow):
     def _plan_to_ct(self, plan):
         """Convert a captured plan [([6 rad], t_s)] into
         (start_deg6, waypoints_deg[], seg_times_s[]) for a CT block, downsampled
-        to <= _CT_MAX_SLOTS points while preserving segment timing."""
+        to <= CT_MAX_POINTS points while preserving segment timing.
+        set C: the cap is what ct_run_trajectory really accepts (one slot is
+        the guard terminator) - it used to be one more, and the 'keep the
+        endpoint' append could add another, so a plan of exactly 99 (or 196,
+        ...) points raised in the worker instead of running."""
         pts = [([p * RAD2DEG for p in pos], t) for pos, t in plan]
         if len(pts) < 2:
             return None
         start = pts[0][0]
         rest = pts[1:]
-        if len(rest) > _CT_MAX_SLOTS:
-            step = math.ceil(len(rest) / _CT_MAX_SLOTS)
-            kept = rest[::step]
-            if kept[-1] is not rest[-1]:
-                kept.append(rest[-1])          # always keep the true endpoint
-            rest = kept
+        # evenly thinned, always ending on the true endpoint; the absolute
+        # time stamps travel with the points, so segment timing is preserved
+        rest = [rest[i] for i in ct_keep_indices(len(rest), CT_MAX_POINTS)]
         waypoints, seg_times, prev_t = [], [], pts[0][1]
         for pos, t in rest:
             waypoints.append(pos)
             seg_times.append(max(1e-3, t - prev_t))
             prev_t = t
         return start, waypoints, seg_times
+
+    def _plan_refusal(self, plan, start, waypoints, st):
+        """set C: "" when the captured MoveIt plan may be replayed on the
+        servo, else the reason for the operator. Refused: a non-finite
+        position / time stamp (NaN compares false with everything, so it
+        would sail through every later check), time running backwards, a
+        waypoint outside the joint limits (the same check PlcServo applies -
+        done here first so nothing is half-loaded), and a plan whose first
+        point is not where the servo is (`st` = a fresh read_status())."""
+        prev_t = None
+        for k, (pos, t) in enumerate(plan):
+            if len(pos) != NUM_JOINTS or not math.isfinite(t) \
+                    or not all(math.isfinite(v) for v in pos):
+                return f"plan point {k + 1} holds a non-finite value (NaN/Inf)"
+            if prev_t is not None and t < prev_t:
+                return f"plan point {k + 1}: time_from_start runs backwards"
+            prev_t = t
+        for k, wp in enumerate(waypoints):
+            _clean, why = check_target_deg(wp)
+            if why:
+                return f"waypoint {k + 1}/{len(waypoints)}: {why}"
+        if st is None:
+            return "cannot read the servo position to compare the plan start with"
+        act = st['actual_model_deg']
+        for j in range(NUM_JOINTS):
+            if not abs(start[j] - act[j]) <= CT_PLAN_START_TOL_DEG:
+                return (f"the plan starts at {JN[j]} = {start[j]:.2f} deg but "
+                        f"the servo is at {act[j]:.2f} deg (more than "
+                        f"{CT_PLAN_START_TOL_DEG} deg apart) - plan again "
+                        "from the current position")
+        return ""
 
     def _on_ct_run_clicked(self):
         if not self._ct_mode:
@@ -1282,7 +1418,8 @@ class MainWindow(QMainWindow):
         if not plan:
             self.ct_auto_disarm()        # v1.7: don't leave an auto-armed CT on
             QMessageBox.warning(self, "CT run",
-                                "No planned path captured.\n"
+                                (self.node.plan_error + "\n" if self.node.plan_error
+                                 else "No planned path captured.\n") +
                                 "Press Plan in RViz first (publishes /display_planned_path).")
             return
         conv = self._plan_to_ct(plan)
@@ -1294,8 +1431,14 @@ class MainWindow(QMainWindow):
         # isn't satisfied: the PLC ACKs the handshake unconditionally even
         # when this gate blocks the actual axis start, so a bad gate looks
         # like a successful run that just never moves (see ct_arm_ready).
-        ok, missing = self.plc.ct_arm_ready() if self.plc is not None else (False, ["PLC not connected"])
-        if not ok:
+        st = self.plc.read_status() if self.plc is not None else None
+        ok, missing = self.plc.ct_arm_ready(st) if self.plc is not None else (False, ["PLC not connected"])
+        # set A: after an alarm / E-stop the ladder dropped Servo ON and only
+        # an explicit request brings it back. This Run IS that request: the
+        # worker's arm_position() re-sends the gate and ct_arm() re-checks
+        # Ct_Start_OK, so "Servo ON" alone (no alarm / E-stop / stop latch -
+        # those add their own entries) must not dead-end here.
+        if not ok and missing != ["Servo ON"]:
             self.ct_auto_disarm()
             QMessageBox.warning(
                 self, "CT run blocked",
@@ -1307,6 +1450,16 @@ class MainWindow(QMainWindow):
                 "above (check e-stop / mode switch / servo-on) and retry.")
             return
         start, waypoints, seg_times = conv
+        # set C: never replay a plan that is broken, leaves the joint limits
+        # or does not start where the servo is
+        why = self._plan_refusal(plan, start, waypoints, st)
+        if why:
+            self.ct_auto_disarm()
+            self.log_event('plan_refused', why)
+            QMessageBox.warning(self, "CT run refused",
+                                "The planned path was NOT sent to the robot:\n" + why)
+            return
+        self._ct_abort.clear()
         self._ct_running = True
         self.status.showMessage(f"CT: sending {len(waypoints)} points to robot...", 4000)
         threading.Thread(target=self._ct_worker,
@@ -1321,25 +1474,73 @@ class MainWindow(QMainWindow):
         try:
             if plc is None or not plc.connected:
                 return
-            plc.arm_position()
-            final = plc.ct_run_trajectory(waypoints, seg_times, start)
+            abort = self._ct_abort
+            # set A: don't race the stop latch of a STOP just sent, and never
+            # arm behind an alarm / E-stop
+            if not plc.wait_stopped(abort=abort) or not plc.arm_position():
+                if abort.is_set():
+                    self.node.bridge.ct_result.emit(True, "stopped before start (STOP)")
+                else:
+                    self.node.bridge.ct_result.emit(
+                        False, f"CT block not started: {plc.last_error}")
+                return
+            final = plc.ct_run_trajectory(waypoints, seg_times, start, abort=abort)
+            if final is None and abort.is_set():
+                plc.ct_owner(False)
+                self.node.bridge.ct_result.emit(True, "stopped before start (STOP)")
+                return
             if final is None:
                 # ct_arm() reported the gate refused the start (Ct_Start_OK
                 # == 0) or the handshake itself failed - the axes never
                 # moved even though nothing "errored". Re-check the gate to
                 # report which condition is at fault right now.
+                # set C: with the gate fine, the block was refused for the
+                # reason PlcServo recorded - a waypoint failed the target
+                # check, a point load failed or the ladder rejected it
+                # (Last_Reject) - and was never started.
+                why = plc.last_error
                 ok, missing = plc.ct_arm_ready()
-                reason = ("PLC status changed before start" if ok else
-                         ", ".join(missing))
-                self.node.bridge.ct_result.emit(
-                    False, f"CT block REFUSED by PLC - missing: {reason}")
+                # ct_run_trajectory took CT ownership before the first point
+                # load: give it back (D124.6 off + slot-2 cleanse) like every
+                # other exit, or the next classic point_move is never
+                # triggered. After `why` is read - the cleanse can replace it.
+                if plc.connected:
+                    plc.ct_owner(False)
+                if ok:
+                    self.node.bridge.ct_result.emit(
+                        False, "CT block NOT started: "
+                        + (why or "PLC status changed before start"))
+                else:
+                    # the recorded reason too, when the gate list does not
+                    # already say it (e.g. "no Ct_Ack (STOP sent)" behind a
+                    # gate that now only shows the stop latch)
+                    self.node.bridge.ct_result.emit(
+                        False, "CT block REFUSED by PLC - missing: "
+                        + ", ".join(missing)
+                        + (f" ({why})" if why and not all(m in why for m in missing)
+                           else ""))
                 return
             timeout = sum(seg_times) + 5.0
             t0 = time.time()
             while time.time() - t0 < timeout:
                 if plc is not self.plc or not plc.connected or not self._ct_mode:
                     break
-                if plc.ct_done():
+                done = plc.ct_done()
+                # set A: STOP pressed, or the ladder killed the block on an
+                # alarm / E-stop (ct_done just refreshed those flags). STOP
+                # is checked AFTER ct_done() and wins over it: safe_stop()
+                # clears plc._ct_final, which makes ct_done() answer True.
+                if abort.is_set() or (not done and (plc.estop or plc.alarm_code or plc.hb_trip
+                                                    or plc.stopping)):
+                    plc._ct_final = None
+                    plc.ct_owner(False)
+                    if abort.is_set():
+                        self.node.bridge.ct_result.emit(True, "stopped (STOP)")
+                    else:
+                        self.node.bridge.ct_result.emit(
+                            False, "CT block interrupted: " + plc.start_blocked())
+                    return
+                if done:
                     break
                 time.sleep(0.05)
             plc.ct_owner(False)
@@ -1384,6 +1585,10 @@ class MainWindow(QMainWindow):
         self._launch_ct_block()
 
     # ---- 50 Hz mirror pump ---------------------------------------------------
+    def _ui_alive_tick(self):
+        if self.plc is not None:
+            self.plc.ui_alive()
+
     def _stream_tick(self):
         if self.plc is None or not self.plc.connected:
             return
@@ -1427,8 +1632,27 @@ class MainWindow(QMainWindow):
             # v2.5: announce a held joint jog parking on its stroke limit
             # (hardware stops the axis silently - see JogController.notify_limits)
             self.jog_ctl.notify_limits(st['actual_model_deg'])
-            self.servo_lbl.setText(
-                f"servo: {'ON' if st['status'] & 0b10 else 'off'}")
+            # set A: E-STOP / STOPPING (Status_Word bits 10/11) take over the
+            # servo readout while active
+            if st['estop']:
+                self.servo_lbl.setText("servo: E-STOP")
+                self.servo_lbl.setStyleSheet("color:#cc3333;font-weight:bold;")
+            elif st['stopping']:
+                self.servo_lbl.setText("servo: STOPPING")
+                self.servo_lbl.setStyleSheet("color:#cc8800;font-weight:bold;")
+            elif st['hb_trip']:
+                self.servo_lbl.setText("servo: WATCHDOG")
+                self.servo_lbl.setStyleSheet("color:#cc3333;font-weight:bold;")
+            else:
+                self.servo_lbl.setText(
+                    f"servo: {'ON' if st['status'] & 0b10 else 'off'}")
+                self.servo_lbl.setStyleSheet("")
+            if st['estop'] != self._prev_estop:
+                self._prev_estop = st['estop']
+                self.status.showMessage(
+                    "⚠ E-STOP ACTIVE - motion cancelled, servo off" if st['estop'] else
+                    "E-stop released - servo stays OFF until the next jog / Run / "
+                    "AUTO requests it", 10000)
             alarm = st['alarm']
             self.alarm_lbl.setText(f"alarm: {alarm if alarm else 'none'}")
             self.alarm_lbl.setStyleSheet(
@@ -1636,6 +1860,70 @@ def _apply_ui_scale(app):
     app.setFont(f)
 
 
+def install_safe_excepthook(win, app):
+    """set A: any uncaught exception -> log the traceback, then put the
+    robot in a safe state (MainWindow._safe_stop: abort workers + STOP +
+    clear jog bits). Shared by gui_main.py and gui_main_v1.py.
+
+    The app is KEPT ALIVE afterwards (deliberate): without a hook PyQt5
+    aborts the process on an exception in a slot - no stop is sent, a
+    latched D126 jog bit or a flowing CT block keeps the arm moving, and
+    the operator loses the STOP / Reset buttons and the status readout
+    exactly when they are needed (the PLC heartbeat watchdog that would
+    catch a dead PC is a later change set). With motion stopped and the
+    workers aborted, staying up is the safer side; a broken handler then
+    simply stops again each time it fires. Ctrl+C still quits (cleanly,
+    through main()'s own safe stop + disconnect).
+    Worker threads get the same treatment via threading.excepthook, minus
+    any widget access."""
+    def _stop(ui):
+        try:
+            ok = win._safe_stop(ui=ui)
+            print(f"[safe-stop] after uncaught exception: "
+                  f"{'no PLC connected' if ok is None else 'OK' if ok else 'WRITE FAILED'}",
+                  file=sys.stderr)
+        except Exception:                  # noqa: BLE001 - the hook must never raise
+            traceback.print_exc()
+
+    def hook(etype, value, tb):
+        traceback.print_exception(etype, value, tb)
+        on_qt = threading.current_thread() is threading.main_thread()
+        _stop(ui=on_qt)
+        if issubclass(etype, KeyboardInterrupt):
+            app.quit()
+            return
+        if on_qt:
+            try:
+                win.status.showMessage(
+                    f"INTERNAL ERROR - robot stopped: {etype.__name__}: {value}", 15000)
+            except Exception:              # noqa: BLE001
+                pass
+
+    sys.excepthook = hook
+    threading.excepthook = lambda a: hook(a.exc_type, a.exc_value, a.exc_traceback)
+
+
+def install_signal_quit(app):
+    """set A: SIGHUP (terminal closed) / SIGTERM end the Qt loop through
+    app.quit() instead of killing the process, so main()'s safe stop after
+    app.exec_() still runs. Call AFTER rclpy.init() (it installs its own
+    SIGTERM handler, which this replaces - main() shuts rclpy down itself).
+    SIGINT is left alone (KeyboardInterrupt -> excepthook -> quit).
+    Python only runs a signal handler when the interpreter gets control, so
+    a no-op timer keeps that happening while the stream timer is off."""
+    for name in ('SIGHUP', 'SIGTERM'):
+        sig = getattr(signal, name, None)
+        if sig is None:
+            continue
+        try:
+            signal.signal(sig, lambda *_: app.quit())
+        except (ValueError, OSError):      # not the main thread / unsupported
+            pass
+    app._sig_wake = QTimer()
+    app._sig_wake.timeout.connect(lambda: None)
+    app._sig_wake.start(200)
+
+
 def main():
     rclpy.init()
     node = GuiNode()
@@ -1650,9 +1938,14 @@ def main():
     app = QApplication(sys.argv)
     _apply_ui_scale(app)                  # sets PLC.UI_SCALE + app font
     win = MainWindow(node)
+    install_safe_excepthook(win, app)     # set A: uncaught exception -> safe stop
+    install_signal_quit(app)              # set A: SIGHUP/SIGTERM -> quit -> safe stop
     win.showMaximized()
     code = app.exec_()
 
+    # set A: belt and braces - closeEvent already did this on a normal quit,
+    # but app.quit() / a signal end the loop without a close event
+    win._safe_stop(ui=False)
     if win.plc is not None and win.plc.connected:
         win.plc.disconnect()
     executor.shutdown()

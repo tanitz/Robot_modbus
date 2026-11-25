@@ -28,7 +28,6 @@ a restart. Zero them explicitly with a `SET_VAR D0 = 0` step at the top of
 the program, or the Vars tab's Reset button.
 """
 
-import json
 import os
 
 from PyQt5.QtCore import QObject, Qt, pyqtSignal
@@ -41,10 +40,12 @@ from PyQt5.QtWidgets import (
 
 try:
     from .PLC import sx, fpx
-    from .points import VARIABLE_DIR
+    from .points import (VARIABLE_DIR, DataFileError, load_json_strict,
+                         atomic_write_json, corrupt_file_warning, int_in)
 except ImportError:                       # run as a plain script (no package)
     from PLC import sx, fpx
-    from points import VARIABLE_DIR
+    from points import (VARIABLE_DIR, DataFileError, load_json_strict,
+                        atomic_write_json, corrupt_file_warning, int_in)
 
 VAR_COUNT = 16                # D0..D15
 VAR_PLC_BASE = 1000           # variable n mirrors to PLC D{1000+n}
@@ -70,17 +71,39 @@ CMP_OPS = {
 }
 
 
+def parse_variables(data):
+    """set C: validate the content of a variables file -> the value list
+    (padded with 0 to VAR_COUNT). Raises DataFileError naming the entry for
+    anything that is not what save() writes: {'values': [ints]} (or the bare
+    list), at most VAR_COUNT whole numbers inside the 16-bit range."""
+    vals = data.get('values') if isinstance(data, dict) else data
+    if not isinstance(vals, list):
+        raise DataFileError("top level must be an object with a 'values' list")
+    if len(vals) > VAR_COUNT:
+        raise DataFileError(f"'values' has {len(vals)} entries, at most "
+                            f"{VAR_COUNT} (D0-D{VAR_COUNT - 1}) are allowed")
+    for i, v in enumerate(vals):
+        if not int_in(v, VAR_MIN, VAR_MAX):
+            raise DataFileError(f"value {i} (D{i}) = {v!r} is not a whole "
+                                f"number in {VAR_MIN}..{VAR_MAX}")
+    return list(vals) + [0] * (VAR_COUNT - len(vals))
+
+
 class Variables(QObject):
     """D0..D{VAR_COUNT-1} integer registry, persisted to VARS_FILE and
     mirrored to the PLC. `changed` fires on every mutation so the Vars tab
-    refreshes itself."""
+    refreshes itself. set C: `load_warning` = text for the operator when the
+    file could not be used (backed up, all variables start at 0);
+    `save_failed` carries the reason a save did not reach the disk."""
     changed = pyqtSignal()
+    save_failed = pyqtSignal(str)
 
     def __init__(self, path=VARS_FILE, main=None):
         super().__init__()
         self._path = path
         self._main = main                 # for plc + log_event; set later if None
         self._v = [0] * VAR_COUNT
+        self.load_warning = ""
         self.load()
 
     def attach(self, main):
@@ -144,25 +167,36 @@ class Variables(QObject):
 
     # ---- persistence ------------------------------------------------------
     def load(self):
+        """set C: all-or-nothing (parse_variables). A file that cannot be
+        read or is malformed used to be skipped/patched silently - a shift
+        counter then restarted from a wrong value without a word. Now a copy
+        is kept as <file>.corrupt-<n>, every variable starts at 0 and
+        load_warning tells the operator (MainWindow shows it at startup).
+        No file at all = first run, all zero, no warning."""
+        self._v = [0] * VAR_COUNT
+        self.load_warning = ""
+        if not os.path.exists(self._path):
+            return
         try:
-            with open(self._path) as f:
-                data = json.load(f)
-        except (OSError, ValueError):
-            return                        # no file yet -> all zero
-        vals = data.get('values', []) if isinstance(data, dict) else data
-        for i in range(min(VAR_COUNT, len(vals))):
-            try:
-                self._v[i] = max(VAR_MIN, min(VAR_MAX, int(vals[i])))
-            except (TypeError, ValueError):
-                pass
+            self._v = parse_variables(load_json_strict(self._path))
+        except (OSError, ValueError, RecursionError) as ex:
+            self.load_warning = corrupt_file_warning(
+                self._path, str(ex),
+                f"ALL variables D0-D{VAR_COUNT - 1} start at 0 - check any "
+                "counter a program relies on (Vars tab) before pressing Run.")
 
     def save(self):
+        """-> True when written. set C: atomic (see points.atomic_write_json);
+        a failure fires save_failed(reason) instead of being swallowed - the
+        value stays correct in memory but will not survive a restart."""
         try:
-            os.makedirs(os.path.dirname(self._path), exist_ok=True)
-            with open(self._path, 'w') as f:
-                json.dump({'version': 1, 'values': self._v}, f, indent=1)
-        except OSError:
-            pass                          # read-only FS loses persistence only
+            atomic_write_json(self._path, {'version': 1, 'values': self._v})
+            return True
+        except (OSError, ValueError, TypeError) as ex:
+            self.save_failed.emit(
+                f"Variables were NOT saved ({ex}). File: {self._path} - the "
+                "values are only in memory and will be lost on restart.")
+            return False
 
 
 class VarsPanel(QGroupBox):

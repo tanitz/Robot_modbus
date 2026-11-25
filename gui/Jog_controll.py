@@ -66,10 +66,10 @@ from PyQt5.QtWidgets import (
 
 try:
     from .PLC import (RAD2DEG, DEG2RAD, NUM_JOINTS, JN, JOINT_LIMITS,
-                      ct_seg_times_cart, sx, fpx)
+                      ct_seg_times_cart, ct_downsample, sx, fpx)
 except ImportError:                       # run as a plain script (no package)
     from PLC import (RAD2DEG, DEG2RAD, NUM_JOINTS, JN, JOINT_LIMITS,
-                     ct_seg_times_cart, sx, fpx)
+                     ct_seg_times_cart, ct_downsample, sx, fpx)
 
 # v1.8 held Cartesian jog (straight line via /compute_cartesian_path -> one
 # CT block; see JogController._cart_start).
@@ -811,6 +811,20 @@ class JogController(QObject):
         elif self.main.plc is not None and self.main.plc.connected:
             self.main.plc.jog_stop()     # defensive: clear all D126 bits
 
+    def abort_all(self):
+        """set A: STOP / safe shutdown - tell the Cartesian jog worker to
+        quit and forget every held button, so nothing re-starts behind the
+        stop (no auto-extend, no re-plan). Only flips flags: thread-safe, no
+        Modbus, no widgets - the caller (MainWindow._safe_stop) sends the
+        actual stop + D126 clear through PlcServo.safe_stop()."""
+        abort = self._cart_abort
+        if abort is not None:
+            abort.set()
+        self._jog_held = None
+        self.cart_panel._held = None         # kills tap/hold + auto-extend
+        self.cart_panel._hold_token = None
+        self.cart_panel._hold_active = False
+
     # ---- joint jog: continuous hold-to-jog via D126 (ladder sections 2/7/8/9) --
     def _jog_start(self, index, sign):
         """Joint jog button pressed: arm positioning mode, push the selected
@@ -834,9 +848,16 @@ class JogController(QObject):
                 "JOG (D126) is blocked by the ladder's JOG Master Enable "
                 "while CT (M212) owns the axes.")
             return
-        main.plc.arm_position()          # ensure Manual Mode + Servo ON, Follow off
+        # set A: both refuse (False + last_error) on alarm / E-stop, and
+        # jog_bit also while the stop latch is still active
+        if not main.plc.arm_position():  # ensure Manual Mode + Servo ON, Follow off
+            main.status.showMessage(f"Jog refused: {main.plc.last_error}", 6000)
+            return
         main.plc.jog_speed(self.speed_spin.value())
-        main.plc.jog_bit(index, sign, True)
+        if not main.plc.jog_bit(index, sign, True):
+            main.status.showMessage(
+                f"Jog refused: {main.plc.last_error or 'D126 write failed'}", 6000)
+            return
         self._jog_held = (index, sign)
         self._limit_notified = False     # v2.5: re-arm the limit announcement
 
@@ -846,7 +867,17 @@ class JogController(QObject):
         has had time to finish - see JOG_DECEL_GRACE_MS."""
         main = self.main
         if main.plc is not None and main.plc.connected:
-            main.plc.jog_bit(index, sign, False)
+            # set B: the release write is what stops the axis - verify it.
+            # One retry, then a full safe stop; if the link is really gone
+            # the ladder's heartbeat watchdog stops the axis on its own.
+            if not main.plc.jog_bit(index, sign, False):
+                if not main.plc.jog_bit(index, sign, False):
+                    ok = main.plc.safe_stop()
+                    main.status.showMessage(
+                        "⚠ Jog release write FAILED - "
+                        + ("STOP sent instead" if ok else
+                           "STOP failed too, PLC watchdog must stop the axis"),
+                        10000)
         self._jog_held = None
         QTimer.singleShot(JOG_DECEL_GRACE_MS, main._sync_sim_to_servo)
 
@@ -958,6 +989,13 @@ class JogController(QObject):
         # joint would exceed the servo max; pct = the block's actual peak
         # joint speed as Speed%, kept in D112 for consistency
         seg_times, pct = ct_seg_times_cart(rest_deg, start_deg, nominal_s)
+        # set C: a wide bend arc (plan_cartesian_pivot subdivides every
+        # chord) or a path MoveIt returned denser than asked can exceed what
+        # one CT block holds. ct_jog_stream refuses such a path now (it used
+        # to cut it short and still report 'done'), so thin it here: the true
+        # endpoint and the total time are kept, merged segments only get
+        # slower, so `pct` stays a valid peak.
+        rest_deg, seg_times = ct_downsample(rest_deg, seg_times)
         threading.Thread(
             target=self._cart_worker,
             args=(start_deg, rest_deg, seg_times, pct, abort, msg),
@@ -972,9 +1010,20 @@ class JogController(QObject):
             if plc is None or not plc.connected:
                 bridge.cart_jog_done.emit(False, "PLC disconnected")
                 return
+            # set A: a re-press / auto-extend can land right behind the
+            # STOP of the previous release - wait (bounded) for the ladder's
+            # stop latch to clear instead of racing it into a refused start
+            if not plc.wait_stopped(abort=abort):
+                bridge.cart_jog_done.emit(
+                    abort.is_set(),
+                    "released" if abort.is_set() else
+                    "start refused: PLC still stopping (stop latch)")
+                return
             plc.jog_speed(int(round(max(1, pct))))   # keep D112 = the block's
                                                      # actual peak joint Speed%
-            plc.arm_position()
+            if not plc.arm_position():               # alarm / E-stop
+                bridge.cart_jog_done.emit(False, "start refused: " + plc.last_error)
+                return
             res = plc.ct_jog_stream(rest_deg, seg_times, start_deg, abort)
             if res == 'done':
                 bridge.cart_jog_done.emit(True, f"line end reached ({path_msg})")
@@ -982,11 +1031,23 @@ class JogController(QObject):
                 bridge.cart_jog_done.emit(True, "released")
             elif res == 'timeout':
                 bridge.cart_jog_done.emit(False, "servo never reached the target (CT timeout)")
-            else:
-                ok, missing = plc.ct_arm_ready()
+            elif res == 'stopped':
+                # set C: a point load failed while the block was running and
+                # ct_jog_stream sent STOP - show which point and why (the
+                # gate would only say "STOP latch active" now)
                 bridge.cart_jog_done.emit(
-                    False, "start refused: " + (", ".join(missing) if not ok
-                                                else "handshake/load failed"))
+                    False, "CT block stopped: "
+                    + (plc.last_error or "point load failed"))
+            else:
+                # set C: show what PlcServo recorded first (target outside a
+                # joint limit, Last_Reject code, no ack, ...), then the gate
+                # conditions it does not name already
+                why = plc.last_error
+                ok, missing = plc.ct_arm_ready()
+                parts = ([why] if why else []) + [m for m in missing if m not in why]
+                bridge.cart_jog_done.emit(
+                    False, "start refused: "
+                    + ("; ".join(parts) or "handshake/load failed"))
         except Exception as e:            # noqa: BLE001 - surface any PLC error
             bridge.cart_jog_done.emit(False, str(e))
         finally:
@@ -1003,7 +1064,11 @@ class JogController(QObject):
         if abort is None:
             return
         if main.plc is not None and main.plc.connected:
-            main.plc.stop()
+            # set B: verify the STOP write; one retry (see _jog_stop)
+            if not main.plc.stop() and not main.plc.stop():
+                main.status.showMessage(
+                    "⚠ Jog STOP write FAILED - PLC watchdog must stop the axes",
+                    10000)
         abort.set()
 
     # ---- v2.3: auto-extend a held line jog --------------------------------

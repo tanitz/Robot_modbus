@@ -1,0 +1,189 @@
+/* tokens.css - OWNER: UI implementer A.
+ * The sizing system of ARCHITECTURE section 8. EVERY size in the UI derives
+ * from --mm (CSS pixels per millimetre of the physical screen). main.js sets
+ * it on <html> from the per-device setting (localStorage "rmc.mm", URL
+ * ?mm=5.9); the fallback below is the CSS reference pixel (96 dpi).
+ * Rules (binding): never use a raw px / rem size for a control or for text;
+ * use the tokens. Controls never shrink below their minimum - layouts
+ * re-flow instead (docs/WEB.md section 6). */
+/* Fonts of the approved pendant draft, served from web/vendor/fonts (no CDN; SIL OFL 1.1,
+ * vendor/licenses/ibm-plex.OFL.txt; vendor/VERSIONS.md). Google Fonts subsets: Sans Thai 400/500/600/700
+ * thai + latin + latin-ext, Mono 500/600 latin + latin-ext; a glyph outside them falls back to the stack.
+ * The Latin subsets get line metrics of 0.98 + 0.26 em (Plex Sans Thai ships 1.116 + 0.534 for the Thai marks):
+ * with them a line fits the 1.25 line height of the UI - the larger box made every tight page box scroll by a
+ * few px (the jog pad then left the screen edge). The Thai subset keeps its own metrics. */
+@font-face { font-family: 'IBM Plex Mono'; font-style: normal; font-weight: 500; font-display: swap; src: url("../vendor/fonts/ibm-plex-mono-500-latin-ext.woff2") format("woff2"); ascent-override: 98%; descent-override: 26%; line-gap-override: 0%; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'IBM Plex Mono'; font-style: normal; font-weight: 500; font-display: swap; src: url("../vendor/fonts/ibm-plex-mono-500-latin.woff2") format("woff2"); ascent-override: 98%; descent-override: 26%; line-gap-override: 0%; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'IBM Plex Mono'; font-style: normal; font-weight: 600; font-display: swap; src: url("../vendor/fonts/ibm-plex-mono-600-latin-ext.woff2") format("woff2"); ascent-override: 98%; descent-override: 26%; line-gap-override: 0%; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'IBM Plex Mono'; font-style: normal; font-weight: 600; font-display: swap; src: url("../vendor/fonts/ibm-plex-mono-600-latin.woff2") format("woff2"); ascent-override: 98%; descent-override: 26%; line-gap-override: 0%; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'IBM Plex Sans Thai'; font-style: normal; font-weight: 400; font-display: swap; src: url("../vendor/fonts/ibm-plex-sans-thai-400-thai.woff2") format("woff2"); unicode-range: U+02D7, U+0303, U+0331, U+0E01-0E5B, U+200C-200D, U+25CC; }
+@font-face { font-family: 'IBM Plex Sans Thai'; font-style: normal; font-weight: 400; font-display: swap; src: url("../vendor/fonts/ibm-plex-sans-thai-400-latin-ext.woff2") format("woff2"); ascent-override: 98%; descent-override: 26%; line-gap-override: 0%; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'IBM Plex Sans Thai'; font-style: normal; font-weight: 400; font-display: swap; src: url("../vendor/fonts/ibm-plex-sans-thai-400-latin.woff2") format("woff2"); ascent-override: 98%; descent-override: 26%; line-gap-override: 0%; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'IBM Plex Sans Thai'; font-style: normal; font-weight: 500; font-display: swap; src: url("../vendor/fonts/ibm-plex-sans-thai-500-thai.woff2") format("woff2"); unicode-range: U+02D7, U+0303, U+0331, U+0E01-0E5B, U+200C-200D, U+25CC; }
+@font-face { font-family: 'IBM Plex Sans Thai'; font-style: normal; font-weight: 500; font-display: swap; src: url("../vendor/fonts/ibm-plex-sans-thai-500-latin-ext.woff2") format("woff2"); ascent-override: 98%; descent-override: 26%; line-gap-override: 0%; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'IBM Plex Sans Thai'; font-style: normal; font-weight: 500; font-display: swap; src: url("../vendor/fonts/ibm-plex-sans-thai-500-latin.woff2") format("woff2"); ascent-override: 98%; descent-override: 26%; line-gap-override: 0%; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'IBM Plex Sans Thai'; font-style: normal; font-weight: 600; font-display: swap; src: url("../vendor/fonts/ibm-plex-sans-thai-600-thai.woff2") format("woff2"); unicode-range: U+02D7, U+0303, U+0331, U+0E01-0E5B, U+200C-200D, U+25CC; }
+@font-face { font-family: 'IBM Plex Sans Thai'; font-style: normal; font-weight: 600; font-display: swap; src: url("../vendor/fonts/ibm-plex-sans-thai-600-latin-ext.woff2") format("woff2"); ascent-override: 98%; descent-override: 26%; line-gap-override: 0%; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'IBM Plex Sans Thai'; font-style: normal; font-weight: 600; font-display: swap; src: url("../vendor/fonts/ibm-plex-sans-thai-600-latin.woff2") format("woff2"); ascent-override: 98%; descent-override: 26%; line-gap-override: 0%; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'IBM Plex Sans Thai'; font-style: normal; font-weight: 700; font-display: swap; src: url("../vendor/fonts/ibm-plex-sans-thai-700-thai.woff2") format("woff2"); unicode-range: U+02D7, U+0303, U+0331, U+0E01-0E5B, U+200C-200D, U+25CC; }
+@font-face { font-family: 'IBM Plex Sans Thai'; font-style: normal; font-weight: 700; font-display: swap; src: url("../vendor/fonts/ibm-plex-sans-thai-700-latin-ext.woff2") format("woff2"); ascent-override: 98%; descent-override: 26%; line-gap-override: 0%; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'IBM Plex Sans Thai'; font-style: normal; font-weight: 700; font-display: swap; src: url("../vendor/fonts/ibm-plex-sans-thai-700-latin.woff2") format("woff2"); ascent-override: 98%; descent-override: 26%; line-gap-override: 0%; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+
+:root {
+  --mm: 3.78px;                          /* px per mm; panel preset: 5.9px */
+
+  /* minimum touch sizes */
+  --btn-min: calc(9 * var(--mm));        /* normal buttons  >= 9 mm */
+  --jog-btn-min: calc(12 * var(--mm));   /* hold-to-jog     >= 12 mm */
+  --stop-min: calc(15 * var(--mm));      /* STOP            >= 15 mm */
+  --gap: calc(1.5 * var(--mm));          /* gaps            >= 1.5 mm */
+  --gap-s: calc(0.75 * var(--mm));       /* inside a control only */
+  --pad: calc(2 * var(--mm));
+
+  /* text */
+  --font-body: calc(2.7 * var(--mm));    /* body text       >= 2.7 mm */
+  --font-small: calc(2.2 * var(--mm));   /* secondary text  >= 2.2 mm */
+  --font-large: calc(3.6 * var(--mm));
+  --font-huge: calc(5 * var(--mm));
+  --font-head: calc(2.4 * var(--mm));    /* panel header strips (draft 14 px) */
+  /* IBM Plex Sans Thai / Mono are vendored (web/vendor/fonts, OFL); the rest is the fallback */
+  --font-family: "IBM Plex Sans Thai", "Noto Sans Thai", system-ui, "Noto Sans", "DejaVu Sans", "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "DejaVu Sans Mono", "Noto Sans Mono", monospace;
+
+  /* fixed bars */
+  --statusbar-h: calc(9 * var(--mm));
+  /* one row: STOP + 2 gaps (the default, >= 1000 px wide) */
+  --actionbar-h: calc(var(--stop-min) + 2 * var(--gap));
+  --row-h: calc(7 * var(--mm));          /* table rows that are tap targets: use --btn-min */
+  --radius: calc(0.68 * var(--mm));     /* draft 4 px */
+  --border: max(1px, calc(0.34 * var(--mm)));       /* draft 2 px: buttons, panels, bars */
+  --border-thin: max(1px, calc(0.17 * var(--mm)));  /* draft 1 px: lines between table rows */
+  --panel-head-h: calc(6.8 * var(--mm)); /* header strip of a panel (draft 40 px) */
+  --pill-w: calc(9.8 * var(--mm));       /* ON / OFF pill (draft 58 x 30 px) */
+  --pill-h: calc(5.1 * var(--mm));
+  --focus-ring: max(2px, calc(0.5 * var(--mm)));
+  --led: calc(3 * var(--mm));            /* diameter of a status light */
+  --scrollbar: calc(2.5 * var(--mm));
+
+  /* stacking inside the main area (nothing here ever reaches the two bars) */
+  --z-viewer-ui: 2;
+  --z-dialog: 10;
+  --z-login: 8;               /* below the dialogs: the device settings must open over the login form */
+  --z-toast: 20;
+  --z-stopfail: 30;
+
+  /* colours - dark theme = the approved pendant draft (Main.dc.html, .th-dark). The DEFAULT theme is light
+     (the draft opens in .th-light; shell/device.js, index.html data-theme): the light palette overrides below.
+     Draft name -> token: bg -> --c-bg, panel -> --c-panel (= --c-surface), line -> --c-line (= --c-border),
+     tx -> --c-text, mut -> --c-text-dim, acc -> --c-accent-fg, accBg -> --c-accent, accTx -> --c-accent-text,
+     btn / btnTx -> --c-btn / --c-btn-text (= --c-surface-2), ok -> --c-ok, stop -> --c-stop,
+     on / onTx -> --c-on / --c-on-text, off / offTx -> --c-off / --c-off-text. */
+  --c-bg: #111110;
+  --c-panel: #1e1e1b;
+  --c-line: #6a6a60;
+  --c-btn: #2b2b27;
+  --c-btn-text: #f2f2ea;
+  --c-surface: var(--c-panel);           /* panels, the two bars */
+  --c-surface-2: var(--c-btn);           /* buttons, table headers, inputs */
+  --c-surface-3: #3a3a35;                /* pressed */
+  --c-border: var(--c-line);
+  --c-text: #f2f2ea;
+  --c-text-dim: #b5b5a8;
+  /* Contrast (WCAG AA, 4.5 : 1 for body text): the accent is the pendant AMBER under DARK text (> 9 : 1);
+     a red that carries white text is the dark "fill" (--c-error-fill 5.3 : 1); red TEXT on a button is the
+     lighter --c-error (5.1 : 1 on --c-btn); --c-stop is the draft's red (STOP, the alarm banner: large bold
+     text, 3 : 1 is enough there). */
+  --c-accent: #ffc24a;                   /* fills: primary buttons, the active tab / key, selected rows, held jog buttons */
+  --c-accent-text: #231500;
+  --c-accent-fg: #ffc24a;                /* accent as TEXT / thin marks on a surface */
+  --c-ok: #6fd694;                       /* ok as text and as a light */
+  --c-ok-fill: #6fd694;                  /* ok as a fill (servo on, ok badges) ... */
+  --c-ok-fill-text: #08240f;             /* ... under this text */
+  --c-warn: #f0a020;
+  --c-warn-text: #000000;
+  --c-warn-fg: #f0a020;                  /* warning as TEXT on a surface (the fill --c-warn is too light on the light panel) */
+  --c-error: #ff6b6f;                    /* error as text and as a light, the text of a danger button */
+  --c-error-fill: #c9302f;               /* error as a fill under white text (badges, toasts) */
+  --c-stop: #e5484d;
+  --c-stop-text: #ffffff;
+  --c-sim: #9a45e8;                      /* SIM indicator: must not look like REAL */
+  --c-real: #1b7f3c;
+  --c-mock: #f0a020;                     /* MOCK: no core at all */
+  --c-nav-on: var(--c-accent);           /* active navigation key: pendant amber */
+  --c-nav-on-text: var(--c-accent-text);
+  /* table rows: the selected row is amber with dark text; the "new step goes here" marker is a dashed amber line */
+  --c-sel: var(--c-accent);
+  --c-sel-text: var(--c-accent-text);
+  --c-insert: var(--c-accent-fg);
+  /* ON / OFF pills (I/O, flags) */
+  --c-on: #6fd694;
+  --c-on-text: #08240f;
+  --c-off: #3a3a35;
+  --c-off-text: #d5d5ca;
+  --c-banner: var(--c-stop);             /* the red alarm / E-stop row under the status bar */
+  --c-banner-text: #ffffff;
+  --c-zone-1: #f0a020;                   /* joint within 5 deg of a limit */
+  --c-zone-2: #e5484d;                   /* joint within 1 deg of a limit */
+  --c-led-on: var(--c-on);
+  --c-led-off: var(--c-off);
+  --c-out-on: var(--c-on);
+  --c-backdrop: rgba(0, 0, 0, 0.55);
+  --c-shadow: rgba(0, 0, 0, 0.5);
+
+  /* 3D view (read by js/viewer through getComputedStyle) */
+  --c-viewer-bg: #1e1e1b;
+  --c-viewer-grid: #30302b;
+  --c-viewer-grid-major: #4a4a42;
+  --c-robot: #e6b422;                    /* the live robot */
+  --c-robot-stale: #6b7480;              /* no actual positions */
+  --c-ghost: #35c2ff;                    /* where the motion in flight ends */
+  --c-preview: #ff6ad5;                  /* preview of a point / step (pages) */
+  --c-path: #ffffff;                     /* planned tip path (dashed): no other mark of the view is white */
+  --c-trail: #ffd166;                    /* actual tip trail */
+  --c-point: #9be564;                    /* taught points */
+  --c-point-die: #ff9f43;                /* die-centre points */
+}
+
+/* One-column layout (600-999 px wide, e.g. 800x1280): the action bar has TWO
+ * rows of normal buttons (9 + 1.5 + 9 mm) and STOP spans both (19.5 mm high).
+ * See the size budget in docs/WEB.md section 6. */
+/* was @media (min-width: 600px) and (max-width: 999.98px) - by data-layout since 2026-11-23 */
+:root[data-layout="one"] { --actionbar-h: calc(2 * var(--btn-min) + 3 * var(--gap)); }
+
+
+:root[data-theme="light"] {
+  /* the approved draft's .th-light */
+  --c-bg: #d9d9d4;
+  --c-panel: #f4f4f0;
+  --c-line: #7c7c74;
+  --c-btn: #ffffff;
+  --c-btn-text: #15150f;
+  --c-surface-3: #e2e2dc;
+  --c-text: #15150f;
+  --c-text-dim: #4a4a42;
+  --c-accent-fg: #8a5200;
+  --c-warn-fg: #8a4b00;                  /* 6.4 : 1 on #f4f4f0 */
+  --c-ok: #0f6a34;
+  --c-ok-fill: #0f6a34;
+  --c-ok-fill-text: #ffffff;
+  --c-error: #c21f1f;
+  --c-error-fill: #c21f1f;
+  --c-stop: #c21f1f;
+  --c-on: #0f6a34;
+  --c-on-text: #ffffff;
+  --c-off: #c9c9c2;
+  --c-off-text: #2a2a24;
+  --c-backdrop: rgba(0, 0, 0, 0.55);
+  --c-shadow: rgba(30, 30, 20, 0.3);
+  --c-viewer-bg: #f4f4f0;
+  --c-viewer-grid: #d4d4cd;
+  --c-viewer-grid-major: #a5a59c;
+  --c-robot: #d99a00;
+  --c-robot-stale: #8e8e86;
+  --c-ghost: #0086c9;
+  --c-preview: #c2189b;
+  --c-path: #15150f;
+  --c-trail: #b26a00;
+  --c-point: #2d8a1f;
+  --c-point-die: #c75c00;
+}

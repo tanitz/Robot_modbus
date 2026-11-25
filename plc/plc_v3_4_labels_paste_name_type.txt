@@ -1,0 +1,50 @@
+M_Alarm_Prev	Bit
+M_Alarm_Trig	Bit
+M_All_AxStop	Bit
+M_Any_Busy	Bit
+M_Cmd_Rej	Bit
+M_CtRej_Stop	Bit
+M_CtSeen1	Bit
+M_CtSeen2	Bit
+M_CtSeen3	Bit
+M_CtSeen4	Bit
+M_CtSeen5	Bit
+M_CtSeen6	Bit
+M_EStop	Bit
+M_EStop_Prev	Bit
+M_EStop_Trig	Bit
+M_HB_Init	Bit
+M_HB_Lost_Prev	Bit
+M_HB_Trig	Bit
+M_HB_Trip	Bit
+M_Pause_Allow	Bit
+M_Pause_Pend	Bit
+M_Pause_Ready	Bit
+M_Pause_Rel	Bit
+M_SrvOff_Pend	Bit
+M_Start_Inhibit	Bit
+M_Stop_Latch	Bit
+M_Stop_Trig	Bit
+M_Target_OK	Bit
+M_Tgt_Raw_OK	Bit
+Cmd_Rej_Seq	Double Word [Signed]
+Last_Reject	Double Word [Signed]
+Pause_Min_Cnt	Double Word [Signed]
+Servo_Off_Cap_Scans	Double Word [Signed]
+Servo_Off_Cnt	Double Word [Signed]
+Stop_Cap_Cnt	Double Word [Signed]
+Stop_GiveUp_Scans	Double Word [Signed]
+Stop_MinHold_Scans	Double Word [Signed]
+Stop_Min_Cnt	Double Word [Signed]
+Tgt_Max_J1	FLOAT [Single Precision]
+Tgt_Max_J2	FLOAT [Single Precision]
+Tgt_Max_J3	FLOAT [Single Precision]
+Tgt_Max_J4	FLOAT [Single Precision]
+Tgt_Max_J5	FLOAT [Single Precision]
+Tgt_Max_J6	FLOAT [Single Precision]
+Tgt_Min_J1	FLOAT [Single Precision]
+Tgt_Min_J2	FLOAT [Single Precision]
+Tgt_Min_J3	FLOAT [Single Precision]
+Tgt_Min_J4	FLOAT [Single Precision]
+Tgt_Min_J5	FLOAT [Single Precision]
+Tgt_Min_J6	FLOAT [Single Precision]

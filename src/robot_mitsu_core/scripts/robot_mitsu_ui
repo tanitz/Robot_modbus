@@ -1,0 +1,217 @@
+#!/usr/bin/env bash
+# robot_mitsu_ui - open the web UI of robot_mitsu_core in a browser app /
+# kiosk window (ARCHITECTURE 2.7: the "desktop app" is a launcher, not an
+# Electron / Tauri shell).
+#
+# usage: robot_mitsu_ui [--kiosk] [--url URL] [--tls] [--mm PX_PER_MM] [--wait SECONDS] [--browser CMD]
+#   --kiosk      full-screen kiosk window (the 10.1" panel)
+#   --url URL    default http://127.0.0.1:8080/ . For an http:// URL the same
+#                address is tried with https:// FIRST (a core started with
+#                server.tls answers there) and http:// only when https does
+#                not answer; an https:// URL is never tried as http://
+#   --tls        the core runs with server.tls: use https:// only, never
+#                fall back to http:// (use this for any address that is not
+#                this PC itself)
+#   --mm X       px per millimetre preset passed to the UI (?mm=X; 5.9 for the panel)
+#   --wait N     wait up to N seconds for the core to answer GET /api/version (default 60)
+#   --browser C  browser command, optionally with arguments ("firefox -P kiosk":
+#                split at blanks); default: first of chromium, chromium-browser,
+#                google-chrome, google-chrome-stable, microsoft-edge, firefox
+#                (snap / flatpak installs are found through their wrappers in
+#                PATH); with none of them: xdg-open (a normal browser tab)
+# Exit codes: 0 browser started, 1 core not reachable, 2 no browser / usage.
+#
+# Kiosk windows use a browser profile of their OWN, so that a browser the
+# user already has open does not swallow the URL as one more tab, and so that
+# nothing asks a question on a panel that has nobody to answer it (restore
+# the session after a power cut, first-run pages, default-browser check):
+#   Chromium family  ~/.local/state/robot_mitsu_ui            (--user-data-dir)
+#   Firefox          ~/.local/state/robot_mitsu_ui/firefox    (--profile, with
+#                    --no-remote --new-instance and a user.js written at every
+#                    start); a SNAP Firefox cannot read hidden directories of
+#                    the home directory (nor /tmp), so there the profile is
+#                    ~/snap/firefox/common/robot_mitsu_ui
+# A --browser command that names its own profile (-P / --profile) keeps it.
+#
+# The address must be one the core's Host allow-list accepts (docs/API.md 2):
+# an IP literal or a configured name - 127.0.0.1 always is.
+#
+# The liveness probe uses curl, else wget, else python3 (whichever exists).
+set -u
+url="http://127.0.0.1:8080/"
+kiosk=0
+tls_only=0
+mm=""
+wait_s=60
+browser=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --kiosk) kiosk=1 ;;
+    --url) url="${2:?--url needs a value}"; shift ;;
+    --tls) tls_only=1 ;;
+    --mm) mm="${2:?--mm needs a value}"; shift ;;
+    --wait) wait_s="${2:?--wait needs a value}"; shift ;;
+    --browser) browser="${2:?--browser needs a value}"; shift ;;
+    -h|--help) sed -n '2,39p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "robot_mitsu_ui: unknown option $1" >&2; exit 2 ;;
+  esac
+  shift
+done
+
+case "$wait_s" in ''|*[!0-9]*) echo "robot_mitsu_ui: --wait needs whole seconds" >&2; exit 2 ;; esac
+case "$url" in http://*|https://*) ;; *) echo "robot_mitsu_ui: --url must start with http:// or https://" >&2; exit 2 ;; esac
+
+# the browser command as a word list: "firefox -P kiosk" is a command WITH arguments
+browser_cmd=()
+if [ -n "$browser" ]; then
+  read -ra browser_cmd <<< "$browser"
+  [ "${#browser_cmd[@]}" -gt 0 ] || { echo "robot_mitsu_ui: --browser needs a command" >&2; exit 2; }
+  command -v "${browser_cmd[0]}" >/dev/null 2>&1 || { echo "robot_mitsu_ui: browser '${browser_cmd[0]}' not found" >&2; exit 2; }
+else
+  for c in chromium chromium-browser google-chrome google-chrome-stable microsoft-edge firefox; do
+    if command -v "$c" >/dev/null 2>&1; then browser="$c"; break; fi
+  done
+fi
+if [ -z "$browser" ]; then
+  if command -v xdg-open >/dev/null 2>&1; then
+    browser="xdg-open"
+    [ "$kiosk" -eq 1 ] && echo "robot_mitsu_ui: no Chromium / Firefox found - opening a normal tab (no kiosk)" >&2
+  else
+    echo "robot_mitsu_ui: no browser found (use --browser)" >&2; exit 2
+  fi
+fi
+[ "${#browser_cmd[@]}" -gt 0 ] || browser_cmd=("$browser")
+
+# probe <url> [insecure]: 0 when GET <url> answers 2xx within 2 s
+probe() {
+  if command -v curl >/dev/null 2>&1; then
+    if [ "${2:-}" = insecure ]; then curl -kfsS --max-time 2 "$1" >/dev/null 2>&1; else curl -fsS --max-time 2 "$1" >/dev/null 2>&1; fi
+  elif command -v wget >/dev/null 2>&1; then
+    if [ "${2:-}" = insecure ]; then wget -q --no-check-certificate -T 2 -t 1 -O /dev/null "$1"; else wget -q -T 2 -t 1 -O /dev/null "$1"; fi
+  else
+    python3 - "$1" "${2:-}" <<'PY' >/dev/null 2>&1
+import ssl, sys, urllib.request
+ctx = ssl._create_unverified_context() if sys.argv[2] == "insecure" else None
+urllib.request.urlopen(sys.argv[1], timeout=2, context=ctx).read()
+PY
+  fi
+}
+
+base="${url%/}"
+# Liveness probe only (-k: a self-signed certificate must not keep the panel
+# dark; the BROWSER still verifies the certificate). https:// is tried FIRST
+# (SEC-5: with server.tls the first visit must not go out as plain http),
+# then - only for an http:// URL without --tls - the address as given.
+plain=""
+case "$base" in
+  http://*)
+    secure="https://${base#http://}"
+    [ "$tls_only" -eq 1 ] || plain="$base" ;;
+  *) secure="$base" ;;
+esac
+deadline=$(( $(date +%s) + wait_s ))
+while :; do
+  if probe "$secure/api/version" insecure; then
+    base="$secure"; url="$secure/"; break
+  fi
+  if [ -n "$plain" ] && probe "$plain/api/version"; then
+    base="$plain"; url="$plain/"; break
+  fi
+  if [ "$(date +%s)" -ge "$deadline" ]; then
+    echo "robot_mitsu_ui: the core does not answer at ${plain:-$secure} (is robot_mitsu_core running?)" >&2
+    exit 1
+  fi
+  sleep 1
+done
+
+target="$url"
+if [ -n "$mm" ]; then
+  case "$mm" in ''|*[!0-9.]*) echo "robot_mitsu_ui: --mm needs a number" >&2; exit 2 ;; esac
+  case "$target" in *\?*) target="${target}&mm=${mm}" ;; *) target="${target}?mm=${mm}" ;; esac
+fi
+
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/robot_mitsu_ui"
+
+# is_snap_firefox <command>: 0 when that Firefox is the snap (its confinement hides /tmp and every hidden
+# directory of the home directory - a profile there cannot be opened, and Firefox then falls back to the
+# default profile of the user's running browser)
+is_snap_firefox() {
+  local bin real
+  bin="$(command -v "$1" 2>/dev/null)" || return 1
+  real="$(readlink -f "$bin" 2>/dev/null || echo "$bin")"
+  case "$bin" in /snap/*) return 0 ;; esac
+  case "$real" in /snap/*|*/bin/snap) return 0 ;; esac
+  # Ubuntu's transitional package: /usr/bin/firefox is a script that starts /snap/bin/firefox
+  if [ -x /snap/bin/firefox ] && head -c 2000 "$real" 2>/dev/null | grep -aq '/snap/bin/firefox'; then return 0; fi
+  return 1
+}
+
+# firefox_kiosk_profile <dir>: (re)write the preferences of the kiosk profile. user.js is read at every start
+# and wins over what the browser stored, so a crash or a power cut cannot bring a question back.
+firefox_kiosk_profile() {
+  mkdir -p "$1" || return 1
+  cat > "$1/user.js" <<'JS' || return 1
+// written by robot_mitsu_ui at every start - do not edit (see scripts/robot_mitsu_ui)
+user_pref("browser.sessionstore.resume_from_crash", false);
+user_pref("browser.sessionstore.max_resumed_crashes", 0);
+user_pref("browser.sessionstore.resume_session_once", false);
+user_pref("browser.startup.page", 0);
+user_pref("browser.startup.couldRestoreSession.count", -1);
+user_pref("toolkit.startup.max_resumed_crashes", -1);
+user_pref("browser.shell.checkDefaultBrowser", false);
+user_pref("browser.aboutwelcome.enabled", false);
+user_pref("browser.startup.homepage_override.mstone", "ignore");
+user_pref("startup.homepage_welcome_url", "");
+user_pref("startup.homepage_welcome_url.additional", "");
+user_pref("startup.homepage_override_url", "");
+user_pref("browser.startup.firstrunSkipsHomepage", true);
+user_pref("trailhead.firstrun.didSeeAboutWelcome", true);
+user_pref("datareporting.policy.dataSubmissionPolicyBypassNotification", true);
+user_pref("datareporting.policy.firstRunURL", "");
+user_pref("browser.messaging-system.whatsNewPanel.enabled", false);
+user_pref("browser.newtabpage.activity-stream.asrouter.userprefs.cfr.addons", false);
+user_pref("browser.newtabpage.activity-stream.asrouter.userprefs.cfr.features", false);
+user_pref("browser.tabs.warnOnClose", false);
+user_pref("browser.warnOnQuit", false);
+user_pref("browser.translations.automaticallyPopup", false);
+user_pref("signon.rememberSignons", false);
+user_pref("app.update.auto", false);
+user_pref("browser.gesture.pinch.in", "");
+user_pref("browser.gesture.pinch.out", "");
+user_pref("browser.gesture.swipe.left", "");
+user_pref("browser.gesture.swipe.right", "");
+JS
+}
+
+case "$(basename "${browser_cmd[0]}")" in
+  xdg-open)
+    exec "${browser_cmd[@]}" "$target" ;;
+  firefox*)
+    if [ "$kiosk" -eq 1 ]; then
+      own=1
+      for a in "${browser_cmd[@]:1}"; do
+        case "$a" in -P|-p|--profile|-profile|--profile=*|--ProfileManager|-ProfileManager) own=0 ;; esac
+      done
+      if [ "$own" -eq 1 ]; then
+        if is_snap_firefox "${browser_cmd[0]}"; then profile="$HOME/snap/firefox/common/robot_mitsu_ui"; else profile="$state_dir/firefox"; fi
+        firefox_kiosk_profile "$profile" || { echo "robot_mitsu_ui: cannot write the kiosk profile $profile" >&2; exit 2; }
+        exec "${browser_cmd[@]}" --no-remote --new-instance --profile "$profile" --kiosk "$target"
+      fi
+      exec "${browser_cmd[@]}" --kiosk "$target"
+    else
+      exec "${browser_cmd[@]}" --new-window "$target"
+    fi ;;
+  *)
+    profile="$state_dir"
+    mkdir -p "$profile"
+    # After a power cut Chromium would cover the UI with "Restore pages?" /
+    # crash and key-ring dialogs - a panel has nobody to click them away.
+    flags=(--user-data-dir="$profile" --no-first-run --no-default-browser-check --disable-translate
+           --disable-features=Translate --overscroll-history-navigation=0 --disable-pinch
+           --disable-session-crashed-bubble --noerrdialogs --disable-infobars --password-store=basic)
+    if [ "$kiosk" -eq 1 ]; then
+      exec "${browser_cmd[@]}" "${flags[@]}" --kiosk --app="$target"
+    else
+      exec "${browser_cmd[@]}" "${flags[@]}" --app="$target"
+    fi ;;
+esac

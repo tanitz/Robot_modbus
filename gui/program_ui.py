@@ -36,8 +36,10 @@ interpolation:
     coil; WAIT_IN blocks the sequencer until an X input reaches the wanted
     level or a timeout elapses. All three read/write PLC.PlcServo's
     read_inputs/write_output (FX5 dedicated Modbus device pattern).
-  (MOVEC of the old GUI is not ported yet; the JSON loader skips unknown
-  types so old program files still load.)
+  (MOVEC of the old GUI is not ported. set C: a program file is validated as
+  a whole when it is loaded - see parse_program - and a file holding an
+  unknown step type or a bad field is REFUSED with a message naming the
+  file, the step and the field, instead of loading with steps missing.)
 
 Run/▷To require the PLC connected AND the v2.0 AUTO mode (AUTO = execute,
 MANUAL = jog only). While a program runs, MainWindow._prog_running gates
@@ -46,7 +48,6 @@ block mid-program. Teach (record) buttons work any time - they just read
 the live /joint_states + TF, which mirror the real robot since v1.5.
 """
 
-import json
 import math
 import os
 import re
@@ -67,14 +68,20 @@ from PyQt5.QtWidgets import (
 )
 
 try:
-    from .PLC import RAD2DEG, DEG2RAD, NUM_JOINTS, JN, ct_seg_times, sx, fpx
+    from .PLC import (RAD2DEG, DEG2RAD, NUM_JOINTS, JN, JOINT_LIMITS_DEG,
+                      check_target_deg, ct_seg_times, ct_downsample, sx, fpx)
     from .Jog_controll import CARTJOG_STEP_M, CARTJOG_STEP_RAD
-    from .points import PointPicker, PROGRAMS_DIR, LAST_REF, DIE_KIND, ask_text
+    from .points import (PointPicker, PROGRAMS_DIR, LAST_REF, DIE_KIND, ask_text,
+                         DataFileError, load_json_strict, atomic_write_json,
+                         num_list, int_in)
     from .variables import VAR_COUNT, VAR_NAMES, VAR_OPS, CMP_OPS, VAR_MIN, VAR_MAX
 except ImportError:                       # run as a plain script (no package)
-    from PLC import RAD2DEG, DEG2RAD, NUM_JOINTS, JN, ct_seg_times, sx, fpx
+    from PLC import (RAD2DEG, DEG2RAD, NUM_JOINTS, JN, JOINT_LIMITS_DEG,
+                     check_target_deg, ct_seg_times, ct_downsample, sx, fpx)
     from Jog_controll import CARTJOG_STEP_M, CARTJOG_STEP_RAD
-    from points import PointPicker, PROGRAMS_DIR, LAST_REF, DIE_KIND, ask_text
+    from points import (PointPicker, PROGRAMS_DIR, LAST_REF, DIE_KIND, ask_text,
+                        DataFileError, load_json_strict, atomic_write_json,
+                        num_list, int_in)
     from variables import VAR_COUNT, VAR_NAMES, VAR_OPS, CMP_OPS, VAR_MIN, VAR_MAX
 
 PROG_MOVEJ_TOL_DEG = 0.3      # MOVEJ done when every axis is this close
@@ -121,6 +128,29 @@ PROG_RESUME_READY_S = 5.0     # v3.1: after Resume is clicked, how long to wait
                               # will (axis stuck BUSY / ladder issue) - give the
                               # button back instead of hanging in RESUMING...
                               # forever (field test 2026-07-17 14:11).
+PROG_PAUSE_LATCH_S = 1.0      # set D (ladder v3.4): how long a hardware pause
+                              # request is repeated while the ladder does not
+                              # report the latch (D212.8). It ignores - and
+                              # consumes - a request while no axis is BUSY,
+                              # which is also true for the first scans after
+                              # a CT start; past this the pause is treated
+                              # as a purely local one (nothing was moving).
+                              # VERIFY on the machine: must be longer than
+                              # the ladder's Ct_Start_Hold (50 SCANS - 0.2 s
+                              # at the assumed 4 ms scan), because the ladder
+                              # keeps a request pending that long before it
+                              # latches. A latch that still comes later is
+                              # picked up again by _late_latch.
+PROG_PAUSE_NOSTATUS_S = 3.0   # set D: a hardware pause on the v3.4 ladder
+                              # that gets no status read for this long ends
+                              # the run ("PLC lost") instead of waiting in
+                              # PAUSING / RESUMING without a limit.
+PROG_PULSE_MS = 100           # old ladder only: how long the PC holds the
+                              # pause (D124.7) / resume (D124.8) request
+PROG_STOP_WAIT_S = 5.0        # set A: how long the sequencer holds a step back
+                              # while the PLC's stop latch (D212.11) is still
+                              # active before giving up on the run - the
+                              # ladder refuses new starts during the latch.
 PROG_CALL_MAX_DEPTH = 5       # CALL nesting limit (main -> 5 sub-programs
                               # deep). Recursion is already refused by name,
                               # so this only catches an accidentally deep
@@ -169,6 +199,141 @@ class ProgramStep:
                   'if_src', 'cmp_op')
                  if k in d}
         return cls(**known)
+
+
+# ── set C: program files - names, validation, loading ────────────────────
+STEP_TYPES = ('MOVEJ', 'MOVEL', 'HOME', 'DELAY', 'COMMENT', 'LABEL', 'JUMP',
+              'IF', 'SET_OUT', 'WAIT_IN', 'BEND', 'CALL', 'SET_VAR')
+_MAX_MS = 24 * 3600 * 1000    # sanity cap for delay_ms / timeout_ms (one day)
+
+
+class ProgramFileError(DataFileError):
+    """A program name or program file the GUI refuses. str() is the text for
+    the operator: it names the file, the step number and the field."""
+
+
+def program_path(name):
+    """-> the absolute path of saved program `name`. The name is used for
+    Save, Load and as a CALL target and comes from a text box or from a
+    file. It must not be empty, start with '.', or contain '/', '\\' or a
+    control / non-printable character - any other text is fine (letters of
+    any language, brackets, '+', ','...). What keeps it inside PROGRAMS_DIR
+    is the check below: the resolved file must sit directly in that folder
+    (no '../x', no absolute path, no link pointing elsewhere).
+    Raises ProgramFileError otherwise."""
+    if not isinstance(name, str) or not name or name.startswith('.') \
+            or not all(ch.isprintable() and ch not in '/\\' for ch in name):
+        raise ProgramFileError(
+            f"program name {name!r} is not allowed - it must not be empty, "
+            "start with '.', or contain '/', '\\' or control characters")
+    root = os.path.realpath(PROGRAMS_DIR)
+    path = os.path.realpath(os.path.join(root, name + ".json"))
+    if os.path.dirname(path) != root:
+        raise ProgramFileError(f"program {name!r} is not a file inside {root}")
+    return path
+
+
+def _is_num(v):
+    try:
+        return (isinstance(v, (int, float)) and not isinstance(v, bool)
+                and math.isfinite(v))
+    except OverflowError:             # an int too large for a float (see
+        return False                  # points.is_num) - not a usable number
+
+
+# field -> (check, what a valid value is). A field is checked whenever it is
+# present, whatever the step type (to_dict writes every field of every step);
+# a missing field takes the ProgramStep default, as it always did - older
+# files simply lack the newer fields.
+_STEP_FIELDS = {
+    'name':       (lambda v: isinstance(v, str), "a text"),
+    'joints':     (lambda v: num_list(v, NUM_JOINTS),
+                   f"{NUM_JOINTS} finite numbers (rad)"),
+    'pos':        (lambda v: num_list(v, 3), "3 finite numbers (m)"),
+    'euler':      (lambda v: num_list(v, 3), "3 finite numbers (rad)"),
+    'offset':     (lambda v: num_list(v, 3), "3 finite numbers (m)"),
+    'off_pos':    (lambda v: num_list(v, 3), "3 finite numbers (m)"),
+    'off_rot':    (lambda v: num_list(v, 3), "3 finite numbers (rad)"),
+    'speed':      (lambda v: int_in(v, 1, 100), "a whole number 1..100"),
+    'delay_ms':   (lambda v: int_in(v, 0, _MAX_MS), f"a whole number 0..{_MAX_MS}"),
+    'timeout_ms': (lambda v: int_in(v, 0, _MAX_MS), f"a whole number 0..{_MAX_MS}"),
+    'target':     (lambda v: isinstance(v, str), "a text"),
+    'io_index':   (lambda v: int_in(v, 0, 15), "a whole number 0..15"),
+    'io_state':   (lambda v: isinstance(v, bool), "true or false"),
+    'bend_angle': (lambda v: _is_num(v) and abs(v) <= 2 * math.pi,
+                   "a finite number within +-2*pi (rad)"),
+    'point_ref':  (lambda v: isinstance(v, str), "a text"),
+    'off_frame':  (lambda v: v in ('world', 'tool'), "'world' or 'tool'"),
+    'repeat':     (lambda v: int_in(v, 1, 9999), "a whole number 1..9999"),
+    'var_index':  (lambda v: int_in(v, 0, VAR_COUNT - 1),
+                   f"a whole number 0..{VAR_COUNT - 1}"),
+    'var_op':     (lambda v: isinstance(v, str) and v in VAR_OPS,
+                   "one of " + " ".join(VAR_OPS)),
+    'var_value':  (lambda v: int_in(v, VAR_MIN, VAR_MAX),
+                   f"a whole number {VAR_MIN}..{VAR_MAX}"),
+    'if_src':     (lambda v: v in ('input', 'var'), "'input' or 'var'"),
+    'cmp_op':     (lambda v: isinstance(v, str) and v in CMP_OPS,
+                   "one of " + " ".join(CMP_OPS)),
+}
+# fields a step of that type cannot run without (a default would be a pose)
+_STEP_REQUIRED = {'MOVEJ': ('joints',), 'HOME': ('joints',),
+                  'MOVEL': ('pos', 'euler')}
+
+
+def parse_program(data):
+    """Validate the content of a program file and build its steps.
+    -> [ProgramStep]. Raises ProgramFileError "step N (TYPE 'name'): field
+    'x' must be ..." on the first problem: wrong top-level shape, a step
+    that is not an object, an unknown step type, a field of the wrong type /
+    length / range, NaN or Infinity anywhere, or MOVEJ/HOME joints outside
+    the joint limits (when the step is not bound to a global point - a bound
+    step takes its joints from the registry at run time, where PlcServo
+    checks them). Nothing is skipped or patched: the file loads completely
+    or not at all."""
+    raw = data.get('steps') if isinstance(data, dict) else data
+    if not isinstance(raw, list):
+        raise ProgramFileError("top level must be an object with a 'steps' list")
+    steps = []
+    for n, d in enumerate(raw, 1):
+        if not isinstance(d, dict):
+            raise ProgramFileError(f"step {n}: not an object")
+        t = d.get('type')
+        if not isinstance(t, str) or t not in STEP_TYPES:
+            raise ProgramFileError(f"step {n}: field 'type' = {t!r} is not a "
+                                   "known step type")
+        where = f"step {n} ({t} {d.get('name')!r})"
+        for key in ('name',) + _STEP_REQUIRED.get(t, ()):
+            if key not in d:
+                raise ProgramFileError(f"{where}: field '{key}' is missing")
+        for key, (ok, want) in _STEP_FIELDS.items():
+            if key in d and not ok(d[key]):
+                raise ProgramFileError(
+                    f"{where}: field '{key}' must be {want}, not {d[key]!r}")
+        if t in ('MOVEJ', 'HOME') and not d.get('point_ref'):
+            _clean, why = check_target_deg([a * RAD2DEG for a in d['joints']])
+            if why:
+                raise ProgramFileError(f"{where}: field 'joints': {why}")
+        steps.append(ProgramStep.from_dict(d))
+    return steps
+
+
+def load_program_file(name):
+    """Read + validate saved program `name` -> [ProgramStep]. Raises
+    ProgramFileError (a ValueError) whose text starts with the file name.
+    Used by Load AND by CALL resolution, so a sub-program is checked exactly
+    like the program on screen - before the run starts."""
+    path = program_path(name)
+    fname = os.path.basename(path)
+    try:
+        data = load_json_strict(path)
+    except OSError as ex:
+        raise ProgramFileError(f"{fname}: cannot read ({ex.strerror or ex})") from None
+    except (ValueError, RecursionError) as ex:
+        raise ProgramFileError(f"{fname}: not valid JSON ({ex})") from None
+    try:
+        return parse_program(data)
+    except ProgramFileError as ex:
+        raise ProgramFileError(f"{fname}: {ex}") from None
 
 
 class StepEditDialog(QDialog):
@@ -229,7 +394,9 @@ class StepEditDialog(QDialog):
                 lbl.setFont(bold)
                 grid.addWidget(lbl, i, 0)
                 sp = QDoubleSpinBox()
-                sp.setRange(-360.0, 360.0)
+                # set C: the joint's own limits (was +-360 for every joint) -
+                # a value PlcServo would refuse cannot be typed in
+                sp.setRange(*JOINT_LIMITS_DEG[i])
                 sp.setDecimals(2)
                 sp.setSuffix(" °")
                 sp.setValue(step.joints[i] * RAD2DEG if i < len(step.joints) else 0.0)
@@ -750,6 +917,18 @@ class ProgramPanel(QGroupBox):
         self._plc_paused = False       # v3.0: hardware freeze sent (D124.7)
         self._resume_pending = False   # v3.0: resume clicked, waiting on D212.9
         self._resume_req_t = 0.0       # v3.1: when Resume was clicked (timeout)
+        # set D: which pause protocol the CURRENT hardware pause uses (the
+        # ladder's marker, sampled when the request is sent) + its progress
+        self._pause_proto = False      # True = ladder v3.4 (latch + feedback)
+        self._pause_req_t = 0.0        # when the hardware pause was requested
+        self._pause_seen = False       # D212.8 (latched) has been seen
+        self._movel_paused = False     # Pause hit this MOVEL step mid-line
+        self._continue_here = False    # settle -> re-plan in place, no rehome
+        self._movel_tgt = None         # MOVEL target resolved at the last dispatch
+        self._continue_tgt = None      # ... handed to the in-place re-plan
+        self._pause_fell_back = False  # request never latched -> local pause
+        self._pause_st_t = 0.0         # last good status read of this pause
+        self._pulse_busy = False      # old ladder: 100 ms request pulse held
         self._deadline = 0.0
         self._movej_target = None      # deg6
         self._movej_seq = None
@@ -763,6 +942,8 @@ class ProgramPanel(QGroupBox):
                                        # the CT-timeout _movel_retry)
         self._backoff_until = 0.0      # movel_backoff: earliest re-plan time
         self._abort = threading.Event()
+        self._stopwait_t0 = None       # set A: since when a step is held back by
+                                       # the PLC stop latch (None = not waiting)
         self._wait_step = None         # WAIT_IN: step currently being waited on
         self._wait_deadline = 0.0
         # v3.2 CALL: the sequencer runs `_cur` (frame 0 IS _steps, the edited
@@ -927,6 +1108,12 @@ class ProgramPanel(QGroupBox):
         q = self._cur_joints_rad()
         if q is None:
             self._lbl.setText("no /joint_states yet")
+            return
+        # set C: a MOVEJ outside the joint limits could never run (PlcServo
+        # refuses it) and the saved file would be refused on load
+        _clean, why = check_target_deg([a * RAD2DEG for a in q])
+        if why:
+            self._lbl.setText(f"MOVEJ not recorded: {why}")
             return
         self._push(ProgramStep('MOVEJ', f"P{len(self._steps) + 1:03d}",
                                joints=list(q), speed=self._speed.value()))
@@ -1167,9 +1354,6 @@ class ProgramPanel(QGroupBox):
             self._tbl.item(r, 0).setText(str(r + 1))
 
     # ── save / load (named programs in PROGRAMS_DIR, .json hidden) ─────────
-    _SUPPORTED = ('MOVEJ', 'MOVEL', 'HOME', 'DELAY', 'COMMENT', 'LABEL', 'JUMP',
-                  'IF', 'SET_OUT', 'WAIT_IN', 'BEND', 'CALL', 'SET_VAR')
-
     def _program_names(self):
         """Program names in PROGRAMS_DIR with the .json extension stripped -
         the user picks/saves by plain name, never sees the file suffix."""
@@ -1185,22 +1369,29 @@ class ProgramPanel(QGroupBox):
         name = name.strip()
         if not ok or not name:
             return
-        os.makedirs(PROGRAMS_DIR, exist_ok=True)
-        path = os.path.join(PROGRAMS_DIR, name + ".json")
+        # set C: the name becomes a file name - refuse path tricks; and never
+        # write a file the loader would refuse (parse_program is the one
+        # definition of a valid program), so a bad step is found NOW, while
+        # it can still be edited, not at the next Load
+        data = {'version': 21, 'steps': [s.to_dict() for s in self._steps]}
+        try:
+            path = program_path(name)
+            parse_program(data)
+        except ProgramFileError as ex:
+            QMessageBox.warning(self, "Save Program", f"Not saved: {ex}")
+            return
         if os.path.exists(path) and name != self._prog_name \
                 and QMessageBox.question(self, "Overwrite",
                                          f"'{name}' already exists - overwrite?") \
                 != QMessageBox.Yes:
             return
         try:
-            with open(path, "w") as f:
-                json.dump({'version': 21,
-                           'steps': [s.to_dict() for s in self._steps]},
-                          f, indent=1)
+            atomic_write_json(path, data)  # temp file + fsync + os.replace
             self._prog_name = name
             self._lbl.setText(f"Saved: {name}")
-        except OSError as ex:
-            QMessageBox.critical(self, "Save Error", str(ex))
+        except (OSError, ValueError, TypeError) as ex:
+            QMessageBox.critical(self, "Save Error",
+                                 f"'{name}' was NOT saved: {ex}")
 
     def _load_program(self):
         names = self._program_names()
@@ -1222,37 +1413,23 @@ class ProgramPanel(QGroupBox):
         name = dlg.name()
         if not name:
             return
-        path = os.path.join(PROGRAMS_DIR, name + ".json")
         try:
-            with open(path) as f:
-                data = json.load(f)
-            raw = data['steps'] if isinstance(data, dict) else data
-        except (OSError, ValueError, KeyError) as ex:
+            steps = load_program_file(name)    # set C: validated as a whole
+        except ProgramFileError as ex:
             QMessageBox.critical(self, "Load Error", str(ex))
             return
-        steps, skipped = [], 0
-        for d in raw:
-            if d.get('type', '') in self._SUPPORTED:
-                steps.append(ProgramStep.from_dict(d))
-            else:
-                skipped += 1              # e.g. old MOVEC/IO steps
         self._steps = steps
         self._cur = self._steps        # frame 0 follows the rebind
         self._prog_name = name
         self._refill()
-        note = f" ({skipped} unsupported skipped)" if skipped else ""
-        self._lbl.setText(f"Loaded: {name}  ({len(steps)} steps){note}")
+        self._lbl.setText(f"Loaded: {name}  ({len(steps)} steps)")
 
     # ── CALL: sub-program loading + pre-run validation ───────────────────
     def _load_sub(self, name):
-        """Steps of a saved program, straight off disk (same parsing as
-        _load_program, minus the UI)."""
-        path = os.path.join(PROGRAMS_DIR, name + ".json")
-        with open(path) as f:
-            data = json.load(f)
-        raw = data['steps'] if isinstance(data, dict) else data
-        return [ProgramStep.from_dict(d) for d in raw
-                if d.get('type', '') in self._SUPPORTED]
+        """Steps of a saved program, straight off disk - the same name
+        check and validation as _load_program (load_program_file), minus
+        the UI. Raises ProgramFileError."""
+        return load_program_file(name)
 
     def _resolve_calls(self, steps, chain, depth):
         """Load every program reachable by CALL into _sub_cache and check the
@@ -1275,7 +1452,7 @@ class ProgramPanel(QGroupBox):
             if name not in self._sub_cache:
                 try:
                     self._sub_cache[name] = self._load_sub(name)
-                except (OSError, ValueError, KeyError) as ex:
+                except ProgramFileError as ex:
                     return f"CALL '{name}': cannot load ({ex})"
             err = self._resolve_calls(self._sub_cache[name],
                                       chain + [name], depth + 1)
@@ -1299,6 +1476,14 @@ class ProgramPanel(QGroupBox):
             return False
         if main._ct_running or self._running:
             self._lbl.setText("Motion still in flight - wait for it to finish")
+            return False
+        if main.plc.pause_latched:
+            # set D: a pause latch left on the ladder (D212.8, flag cached by
+            # the status tick; never set on the old ladder) would drop every
+            # start of the new run. Only a STOP clears it - no program is
+            # running that could resume it.
+            self._lbl.setText("PLC still holds a paused move (D212.8) - "
+                              "press Stop, then Run again")
             return False
         return True
 
@@ -1338,10 +1523,16 @@ class ProgramPanel(QGroupBox):
         self._running = True
         self.main._prog_running = True     # gates the RViz auto-run detector
         self._abort.clear()
+        self._stopwait_t0 = None
         self._paused = False
         self._pause_plc.clear()
         self._plc_paused = False
         self._resume_pending = False
+        self._pause_seen = False
+        self._pause_fell_back = False
+        self._movel_paused = False
+        self._continue_here = False
+        self._continue_tgt = None
         self._state = 'next'
         self._run_btn.setEnabled(False)
         self._pause_btn.setEnabled(True)
@@ -1367,48 +1558,190 @@ class ProgramPanel(QGroupBox):
             loop stops advancing; deadlines shift by the pause duration.
 
         Resume is asynchronous when hardware is frozen: the click arms
-        _resume_pending and the tick completes it once D212.9 confirms the
-        deceleration finished (resume during decel would be ignored by the
-        module). STOP while paused still aborts everything (ladder clears
-        the pause latch itself on D124.2)."""
-        if not self._running:
+        _resume_pending and the tick completes it. STOP while paused still
+        aborts everything (the ladder cancels the pause on any stop).
+
+        set D - two protocols, chosen by the ladder's marker (plc.proto34)
+        when the request is sent (see _hw_pause / _tick_paused_34):
+          * ladder v3.4: ONE pause request, consumed by the ladder; the tick
+            follows D212.8 (latched) / D212.9 (at rest, resume accepted) and
+            sends ONE resume request when ready. Nothing sleeps.
+          * old ladder: unchanged sequence - D124.7 held ~100 ms then
+            cleared, D124.8 pulsed ~100 ms on Resume - but the hold is a
+            QTimer now, not a time.sleep on the Qt thread."""
+        if not self._running or self._pulse_busy:
             return
         plc = self.main.plc
         if not self._paused:
             self._paused = True
             self._pause_t0 = time.time()
             self._pre_pause_lbl = self._lbl.text()
+            self._pause_seen = False
+            self._pause_fell_back = False
             self._pause_btn.setText("▶ Resume")
             hw = False
             if plc is not None and plc.connected:
                 if self._state == 'movel_run':
-                    self._pause_plc.set()          # stall the worker either way
                     hw = bool(self._movel.get('moving'))
+                    if hw:
+                        # this step's block was paused mid-line: if it ends
+                        # short of the target, continue from where the arm
+                        # stopped instead of rehoming (see movel_run tick)
+                        self._movel_paused = True
+                    # Field test 2026-11-20 (ladder v3.4): stalling the drip
+                    # feed at the click starved a FLOWING block - the module
+                    # ran into unfed slots and stopped by itself (BUSY off)
+                    # before the pause request reached the PLC, so the ladder
+                    # dropped the request (nothing BUSY), the PC fell back to
+                    # a local pause and the step ended in CT timeout + rehome.
+                    # With the v3.4 ladder keep feeding until the hardware
+                    # latch (D212.8) is seen; _tick_paused_34 stalls the feed
+                    # then. Not moving yet (prefill) or the old ladder: stall
+                    # at once as before.
+                    if not (hw and plc.proto34):
+                        self._pause_plc.set()
                 elif self._state in ('movej_wait', 'movel_rehome'):
                     hw = True
             if hw:
-                plc.pause_hold()                   # hardware freeze mid-trajectory
-                self._plc_paused = True
+                self._hw_pause(plc)                # hardware freeze mid-trajectory
                 self._lbl.setText(self._pre_pause_lbl + "   ⏸ PAUSING…")
-                time.sleep(0.1)                      # let the bit latch before reading it 
-                plc.pause_off()                   # clear the latch so the tick sees it
             else:
                 self._lbl.setText(self._pre_pause_lbl + "   ⏸ PAUSED")
             self.main.log_event('pause', f"{self.current_step_label()} "
                                          f"state={self._state} hw={hw}")
         elif not self._resume_pending:
+            self._late_latch(plc)          # set D: latched after the fall-back?
             if self._plc_paused:
-                # hardware frozen: pulse the restart only once the module
-                # reports 'stopped' (D212.9) - the tick finishes the job
-                # (or falls back to PAUSED after PROG_RESUME_READY_S).
+                # hardware frozen: the tick finishes the job (or falls back
+                # to PAUSED after PROG_RESUME_READY_S).
                 self._resume_pending = True
                 self._resume_req_t = time.time()
                 self._lbl.setText(self._pre_pause_lbl + "   ▶ RESUMING…")
-                plc.resume_on()
-                time.sleep(0.1)        
-                plc.resume_off()  
+                if not self._pause_proto and plc is not None and plc.connected:
+                    # old ladder: no latch to wait for - pulse the restart
+                    plc.resume_on()
+                    self._pulse_release(plc, 'resume_off')
             else:
                 self._do_resume()
+
+    def _hw_pause(self, plc):
+        """Send the hardware pause request for the move in flight.
+        Ladder v3.4 (marker): pause_hold() is one write that the ladder
+        consumes; _tick_paused_34 then follows the latch. Old ladder: the PC
+        holds D124.7 for PROG_PULSE_MS and clears it again."""
+        self._plc_paused = True
+        self._pause_proto = plc.proto34
+        self._pause_req_t = self._pause_st_t = time.time()
+        self._pause_seen = False
+        plc.pause_hold()
+        if not self._pause_proto:
+            self._pulse_release(plc, 'pause_off')
+
+    def _late_latch(self, plc):
+        """set D, ladder v3.4: the hardware pause fell back to a local one
+        (no D212.8 within PROG_PAUSE_LATCH_S) but the ladder latched it
+        AFTERWARDS - it keeps a request pending while its CT start hold runs,
+        and that hold is counted in scans, not in seconds. Without this the
+        PLC would stay paused while the PC resumes locally and never sends
+        the resume request. Uses the latch flag cached by the status tick
+        (no Modbus read); _pause_seen stays False so that _tick_paused_34
+        confirms the latch on a fresh read before anything is concluded
+        from it. -> True when the pause is a hardware pause again."""
+        if not self._pause_fell_back or plc is None or not plc.connected \
+                or not plc.pause_latched:
+            return False
+        self._plc_paused = True
+        self._pause_fell_back = False
+        self._pause_seen = False
+        self._pause_st_t = time.time()
+        if self._state == 'movel_run':
+            self._pause_plc.set()          # axes are frozen: stall the feed again
+        self.main.log_event('pause_late', f"{self.current_step_label()} "
+                                          "latch seen after the local fall-back")
+        return True
+
+    def _pulse_release(self, plc, release):
+        """Old ladder only: call plc.<release>() PROG_PULSE_MS from now
+        (replaces time.sleep(0.1) on the Qt thread). While the pulse is held
+        the Pause button is disabled and the paused tick waits, so the
+        order of the D124 writes is exactly what the blocking version
+        produced. The release is sent even if the run ended meanwhile - a
+        request bit must never stay set."""
+        self._pulse_busy = True
+        self._pause_btn.setEnabled(False)
+
+        def done():
+            self._pulse_busy = False
+            if plc.connected:
+                getattr(plc, release)()
+            if self._running:
+                self._pause_btn.setEnabled(True)
+        QTimer.singleShot(PROG_PULSE_MS, done)
+
+    def _tick_paused_34(self, main):
+        """set D, ladder v3.4: one tick of a hardware pause. The ladder owns
+        the pause (latch, axis stop, restart); the PC only asks and watches:
+          D212.8 never appears  -> the request was ignored (no axis BUSY).
+              Asked again every tick for PROG_PAUSE_LATCH_S - a CT block
+              that was just started is not BUSY yet for a few scans - then
+              the pause becomes a local one: the MOVEL worker is released
+              (a block that might still flow must keep being fed) and only
+              the sequencer holds.
+          D212.8 seen, then gone -> a stop trigger cancelled the pause; the
+              interrupted move is dead - end the run, never restart it.
+          D212.9 + Resume clicked -> ONE resume request, then carry on.
+        A failed status read decides nothing about the latch (the old 'not
+        latched' default of pause_state() would look like a cancelled
+        pause) - but PlcServo stays 'connected' on a comms error, so reads
+        that keep failing for PROG_PAUSE_NOSTATUS_S end the run instead of
+        waiting here without a limit."""
+        st = main.plc.read_status()
+        now = time.time()
+        if st is None:
+            if now - self._pause_st_t > PROG_PAUSE_NOSTATUS_S:
+                self._abort.set()
+                self._finish("PLC lost (no status while paused) - program stopped")
+            return
+        self._pause_st_t = now
+        latched, ready = main.plc.pause_state(st)
+        if latched:
+            if not self._pause_seen and self._state == 'movel_run':
+                self._pause_plc.set()   # axes frozen by the ladder: stall the feed now
+            self._pause_seen = True
+        elif self._pause_seen:
+            self._abort.set()
+            self._finish("pause cancelled by the PLC (stop) - program stopped")
+            return
+        elif now - self._pause_req_t < PROG_PAUSE_LATCH_S:
+            main.plc.pause_hold()
+            return
+        else:
+            self._plc_paused = False
+            self._pause_fell_back = True
+            self._pause_plc.clear()
+            main.log_event('pause_local', f"{self.current_step_label()} "
+                                          "no latch (nothing was moving)")
+            if not self._resume_pending:
+                self._lbl.setText(self._pre_pause_lbl + "   ⏸ PAUSED")
+            return                      # a pending Resume completes next tick
+        if self._resume_pending:
+            if ready and main.plc.resume_move():   # ladder restarts the axes
+                self._do_resume()
+            elif now - self._resume_req_t > PROG_RESUME_READY_S:
+                # 'paused and ready' (D212.9 = every axis feedrate 0) never
+                # came, or the request could not be written: give the button
+                # back instead of hanging in RESUMING...
+                self._resume_pending = False
+                self._lbl.setText(self._pre_pause_lbl
+                                  + "   ⏸ PAUSED (restart not ready - see log)")
+                main.log_event('resume_not_ready',
+                               f"{self.current_step_label()} latched={latched} "
+                               f"ready={ready} waited_s={PROG_RESUME_READY_S}")
+                main.status.showMessage(
+                    "Resume: PLC never reported 'paused and ready' (D212.9) - "
+                    "press Resume again, or Stop to abort", 8000)
+        elif ready and self._lbl.text().endswith("PAUSING…"):
+            self._lbl.setText(self._pre_pause_lbl + "   ⏸ PAUSED")
 
     def _do_resume(self):
         """Complete a resume: shift every armed deadline by the time spent
@@ -1423,6 +1756,8 @@ class ProgramPanel(QGroupBox):
         self._paused = False
         self._resume_pending = False
         self._plc_paused = False
+        self._pause_seen = False
+        self._pause_fell_back = False
         self._pause_plc.clear()
         self._pause_btn.setText("⏸ Pause")
         self._lbl.setText(self._pre_pause_lbl)
@@ -1432,7 +1767,7 @@ class ProgramPanel(QGroupBox):
     def _stop(self):
         self._abort.set()
         if self.main.plc is not None and self.main.plc.connected:
-            self.main.plc.stop()
+            self.main.plc.safe_stop()      # set A: STOP + clear D126 jog bits
         if self._running:
             self._finish("stopped")
 
@@ -1447,6 +1782,11 @@ class ProgramPanel(QGroupBox):
         self._pause_plc.clear()      # release a worker stalled in _pause_stall
         self._plc_paused = False
         self._resume_pending = False
+        self._pause_seen = False
+        self._pause_fell_back = False
+        self._movel_paused = False
+        self._continue_here = False
+        self._continue_tgt = None
         self._movej_target = None
         self._movel = {}
         self._frames = []                # drop any suspended callers
@@ -1486,7 +1826,24 @@ class ProgramPanel(QGroupBox):
         if main.plc is None or not main.plc.connected:
             self._finish("PLC lost")
             return
+        # set A: an alarm or E-stop kills the run outright (flags are the
+        # ones cached by the 25 Hz status tick - no extra Modbus read). The
+        # ladder has already cancelled the motion; aborting here stops the
+        # MOVEL worker and, above all, keeps the timeout -> settle -> rehome
+        # retry from requesting Servo ON again by itself once the E-stop is
+        # released. Running again takes an explicit Run press.
+        if main.plc.estop or main.plc.alarm_code or main.plc.hb_trip:
+            self._abort.set()
+            self._finish("E-STOP active - program aborted" if main.plc.estop
+                         else f"PLC alarm {main.plc.alarm_code} - program aborted"
+                         if main.plc.alarm_code
+                         else "PLC watchdog tripped (heartbeat lost) - program aborted")
+            return
         if self._paused:
+            if self._pulse_busy:
+                # old ladder: the 100 ms request pulse (QTimer, was a sleep)
+                # is still held - nothing is decided before its release
+                return
             # v3.0 race catch-up: the pause click can land just as the
             # worker arms the CT block (box['moving'] flips true right
             # after _toggle_pause sampled it false). The worker is now
@@ -1494,15 +1851,21 @@ class ProgramPanel(QGroupBox):
             # lets the module catch up to unfed (stale) slots. Freeze the
             # hardware as soon as the tick sees it; the ~100 ms window
             # costs 1-2 of the 12 prefilled segments, well within margin.
-            if (not self._plc_paused and self._state == 'movel_run'
+            if (not self._plc_paused and not self._pause_fell_back
+                    and self._state == 'movel_run'
                     and self._movel.get('moving')):
-                main.plc.pause_hold()
-                self._plc_paused = True
+                # set D: same request as the click path (_hw_pause) - on the
+                # old ladder that includes RELEASING D124.7 after the pulse,
+                # which this path used to forget (the bit stayed set)
+                self._hw_pause(main.plc)
                 self._lbl.setText(self._pre_pause_lbl + "   ⏸ PAUSING…")
                 main.log_event('pause', 'hw catch-up (armed during click)')
+                return
             # while hardware-frozen, track the ladder's feedback -
             # D212.8 = latch engaged, D212.9 = axes fully stopped.
-            if self._plc_paused:
+            if self._plc_paused and self._pause_proto:
+                self._tick_paused_34(main)
+            elif self._plc_paused:
                 latched, ready = main.plc.pause_state()
                 if self._resume_pending:
                     if ready:
@@ -1530,9 +1893,24 @@ class ProgramPanel(QGroupBox):
                             "axis busy stuck? Check U1\\G31501 in GX Works3", 8000)
                 elif ready and self._lbl.text().endswith("PAUSING…"):
                     self._lbl.setText(self._pre_pause_lbl + "   ⏸ PAUSED")
+            elif self._late_latch(main.plc):
+                pass                        # hardware pause again - next tick
             elif self._resume_pending:
                 self._do_resume()
             return
+
+        # set A: never dispatch a move into an active stop latch (the ladder
+        # would refuse it) - hold the step back, non-blocking, until the
+        # latch clears; bounded by PROG_STOP_WAIT_S.
+        if self._state in ('next', 'movel_backoff', 'movel_settle'):
+            if main.plc.stopping:
+                if self._stopwait_t0 is None:
+                    self._stopwait_t0 = time.time()
+                    self._lbl.setText("STOPPING - waiting for the PLC stop latch...")
+                elif time.time() - self._stopwait_t0 > PROG_STOP_WAIT_S:
+                    self._finish("PLC still stopping (stop latch never cleared)")
+                return
+            self._stopwait_t0 = None
 
         if self._state == 'next':
             if self._idx >= len(self._cur) and self._frames:
@@ -1562,10 +1940,18 @@ class ProgramPanel(QGroupBox):
             if st is None:
                 return
             now = time.time()
-            if self._movej_seq is not None and st['cmd_ack'] != self._movej_seq \
-                    and now - self._movej_t0 > PROG_MOVEJ_ACK_S:
-                self._finish("MOVEJ refused by PLC (check servo/mode)")
-                return
+            if self._movej_seq is not None and st['cmd_ack'] != self._movej_seq:
+                # set C: the ladder (v3.4) does not ack a move whose target
+                # it refused - it answers Last_Reject = 7. Ask while the ack
+                # is overdue and stop NOW with the reason, not after
+                # PROG_MOVEJ_ACK_S with a guess. ("" on the old ladder.)
+                why = main.plc.point_move_rejected()
+                if why:
+                    self._finish(f"MOVEJ refused: {why}")
+                    return
+                if now - self._movej_t0 > PROG_MOVEJ_ACK_S:
+                    self._finish("MOVEJ refused by PLC (check servo/mode)")
+                    return
             if all(abs(a - t) <= PROG_MOVEJ_TOL_DEG
                    for a, t in zip(st['actual_model_deg'], self._movej_target)):
                 self._advance()
@@ -1575,10 +1961,32 @@ class ProgramPanel(QGroupBox):
 
         if self._state == 'movel_run':
             res = self._movel.get('result')
+            s = self._cur[self._idx]
+            paused_here, self._movel_paused = (
+                self._movel_paused and res is not None, self._movel_paused and res is None)
             if res == 'done':
                 self._movel_retry = 0
                 self._plan_retry = 0
                 self._advance()
+            elif res == 'timeout' and paused_here and s.type == 'MOVEL':
+                # Field test 2026-11-20 (ladder v3.4): a Pause mid-MOVEL stops
+                # the arm ON the taught line, but the block cannot always be
+                # restarted ([Cd.6]) - it then ends in a CT timeout after the
+                # Resume. Rehoming to the step start here drove the arm BACK
+                # along the line before going on. A MOVEL re-planned from the
+                # stop point to the same target is the rest of the same line,
+                # so: settle, then re-plan in place. Does not use the retry
+                # budget; a later genuine timeout still rehomes (to the step
+                # start snapshot, kept). BEND is excluded - its arc is relative
+                # to the start pose, so it keeps the rehome.
+                main.log_event('movel_continue',
+                               f"{s.name} paused mid-line - re-plan from the stop point")
+                main.status.showMessage(
+                    f"MOVEL {s.name}: continuing from where the arm stopped", 6000)
+                self._continue_here = True
+                self._settle_prev = None
+                self._settle_deadline = time.time() + PROG_SETTLE_TIMEOUT_S
+                self._state = 'movel_settle'
             elif res == 'timeout' and self._movel_retry < PROG_MOVEL_RETRIES:
                 # CT timeout: an axis missed its start / ran a stale slot.
                 # 20260711_093816 analysis: the old "re-plan from wherever
@@ -1664,18 +2072,28 @@ class ProgramPanel(QGroupBox):
             if still_moving and time.time() < self._settle_deadline:
                 return
             s = self._cur[self._idx]
-            if self._movel_home is None:      # no snapshot - re-plan in place
-                self._dispatch(s)
+            if self._continue_here or self._movel_home is None:
+                # paused mid-line (see movel_run) / no snapshot: re-plan in place
+                if self._continue_here:
+                    self._continue_tgt = self._movel_tgt
+                self._continue_here = False
+                home = self._movel_home
+                self._dispatch(s)             # re-snapshots _movel_home ...
+                if home is not None:
+                    self._movel_home = home   # ... keep the step's TRUE start
                 return
             # retry phase 2: MOVEJ back to where this step originally began,
             # so the re-planned MOVEL is the taught line, not a one-off
             # recovery sweep from wherever the failed axis wandered to.
             main.log_event('movel_rehome', f"{s.name} back to step start")
-            main.plc.arm_position(force=True)  # stale/failed gate is a prime
-                                               # suspect - re-send it whole
+            if not main.plc.arm_position(force=True):  # stale/failed gate is a prime
+                                                       # suspect - re-send it whole
+                self._finish(f"MOVEL rehome refused: {main.plc.last_error}")
+                return
             seq = main.plc.point_move(self._movel_home, speed_pct=s.speed)
             if seq is None:
-                self._finish("MOVEL rehome: point_move write failed")
+                self._finish("MOVEL rehome refused: "
+                             + (main.plc.last_error or "point_move write failed"))
                 return
             self._movej_target = self._movel_home
             self._movej_seq = seq
@@ -1691,10 +2109,14 @@ class ProgramPanel(QGroupBox):
             if st is None:
                 return
             now = time.time()
-            if self._movej_seq is not None and st['cmd_ack'] != self._movej_seq \
-                    and now - self._movej_t0 > PROG_MOVEJ_ACK_S:
-                self._finish("MOVEL rehome refused by PLC (check servo/mode)")
-                return
+            if self._movej_seq is not None and st['cmd_ack'] != self._movej_seq:
+                why = main.plc.point_move_rejected()     # set C, see movej_wait
+                if why:
+                    self._finish(f"MOVEL rehome refused: {why}")
+                    return
+                if now - self._movej_t0 > PROG_MOVEJ_ACK_S:
+                    self._finish("MOVEL rehome refused by PLC (check servo/mode)")
+                    return
             if all(abs(a - t) <= PROG_MOVEJ_TOL_DEG
                    for a, t in zip(st['actual_model_deg'], self._movej_target)):
                 self._dispatch(self._cur[self._idx])
@@ -1712,7 +2134,7 @@ class ProgramPanel(QGroupBox):
             if xs is None:
                 self._finish("WAIT_IN: PLC read failed")
                 return
-            idx = max(0, min(15, self._wait_step.io_index))
+            idx = self._wait_step.io_index     # 0-15, checked at dispatch
             if xs[idx] == self._wait_step.io_state:
                 self._advance()
             elif time.time() >= self._wait_deadline:
@@ -1760,6 +2182,18 @@ class ProgramPanel(QGroupBox):
             return list(pt.joints) if pt is not None else None
         return list(s.joints)
 
+    def _at_pose(self, pos, euler, tol_m=0.001, tol_deg=0.5):
+        """True when the tool tip (TF) is already within tol of pos/euler."""
+        tf = self.main.node.current_tip_pose()
+        if tf is None:
+            return False
+        t, r = tf.translation, tf.rotation
+        if math.dist([t.x, t.y, t.z], pos) > tol_m:
+            return False
+        q = transforms3d.euler.euler2quat(*euler, 'sxyz')        # w,x,y,z
+        dot = abs(q[0] * r.w + q[1] * r.x + q[2] * r.y + q[3] * r.z)
+        return math.degrees(2 * math.acos(min(1.0, dot))) <= tol_deg
+
     def _resolve_movel_target(self, s):
         """MOVEL target (pos_m, euler_rad). The base pose is either
           LAST_REF    -> the pose the robot is at RIGHT NOW, so the offset is a
@@ -1798,6 +2232,17 @@ class ProgramPanel(QGroupBox):
         pos = [base_pos[i] + dp[i] for i in range(3)]
         return pos, list(transforms3d.euler.quat2euler(nq, 'sxyz'))
 
+    def _io_index_ok(self, s, dev):
+        """set C: an X/Y index outside 0-15 stops the run with a message - it
+        used to be clamped, so a bad step silently read/switched X15/Y15.
+        (Load already refuses such a file; this guards steps built in
+        memory.)"""
+        i = s.io_index
+        if isinstance(i, int) and not isinstance(i, bool) and 0 <= i <= 15:
+            return True
+        self._finish(f"{s.type} {s.name}: {dev} index {i!r} is outside 0-15")
+        return False
+
     def _dispatch(self, s):
         self.main.log_event('step_dispatch', f"{s.type} {s.name}")
         if s.type in ('MOVEJ', 'HOME'):
@@ -1807,10 +2252,14 @@ class ProgramPanel(QGroupBox):
                 return
             target_deg = [a * RAD2DEG for a in joints]
             self.main.log_path_points(self.current_step_label(), [target_deg])
-            self.main.plc.arm_position()
+            # set A: both refuse (falsy + last_error) on alarm / E-stop
+            if not self.main.plc.arm_position():
+                self._finish(f"{s.type} refused: {self.main.plc.last_error}")
+                return
             seq = self.main.plc.point_move(target_deg, speed_pct=s.speed)
             if seq is None:
-                self._finish("point_move write failed")
+                self._finish(f"{s.type} refused: "
+                             + (self.main.plc.last_error or "point_move write failed"))
                 return
             self._movej_target = target_deg
             self._movej_seq = seq
@@ -1819,7 +2268,12 @@ class ProgramPanel(QGroupBox):
             self._lbl.setText(f"{self._idx + 1}: {s.type} {s.name}")
 
         elif s.type == 'MOVEL':
-            tgt = self._resolve_movel_target(s)
+            # continue-after-pause re-uses the target resolved at the step's
+            # start: a LAST_REF (relative) target re-resolved at the stop
+            # point would add its offset a second time
+            tgt, self._continue_tgt = (self._continue_tgt
+                                       or self._resolve_movel_target(s)), None
+            self._movel_tgt = tgt
             if tgt is None:
                 self._finish(
                     f"MOVEL: no current pose (TF) yet for {LAST_REF}"
@@ -1827,6 +2281,17 @@ class ProgramPanel(QGroupBox):
                     f"MOVEL: global point '{s.point_ref}' not in the registry")
                 return
             tgt_pos, tgt_euler = tgt
+            if self._at_pose(tgt_pos, tgt_euler):
+                # Field test 2026-11-20: a MOVEL whose target is where the arm
+                # already is (program re-run from step 1 after a stop at that
+                # point) plans a 2-point path whose end IK may land on another
+                # joint branch -> flip guard -> 'plan' x4 -> program stopped.
+                # Nothing to move: the step is done.
+                self.main.log_event('movel_skip', f"{s.name} already at target")
+                self._movel_retry = 0
+                self._plan_retry = 0
+                self._advance()
+                return
             if self._movel_retry == 0 and self._plan_retry == 0:
                 # snapshot the step's true start pose - a retry MOVEJs back
                 # here (movel_rehome) so its re-plan is the taught line
@@ -1946,12 +2411,13 @@ class ProgramPanel(QGroupBox):
                     f"{self._idx + 1}: IF {VAR_NAMES[i]}({cur}) {s.cmp_op} "
                     f"{s.var_value} → {'jump' if hit else 'next'}")
             else:
+                if not self._io_index_ok(s, 'X'):
+                    return
                 xs = self.main.plc.read_inputs(16)
                 if xs is None:
                     self._finish("IF: PLC read failed")
                     return
-                idx = max(0, min(15, s.io_index))
-                hit = (xs[idx] == s.io_state)
+                hit = (xs[s.io_index] == s.io_state)
             if hit:
                 if s.target in self._labels:
                     self._idx = self._labels[s.target]
@@ -1970,7 +2436,9 @@ class ProgramPanel(QGroupBox):
             self._advance()
 
         elif s.type == 'SET_OUT':
-            idx = max(0, min(15, s.io_index))
+            if not self._io_index_ok(s, 'Y'):
+                return
+            idx = s.io_index
             if not self.main.plc.write_output(idx, s.io_state):
                 self._finish(f"SET_OUT: write Y{idx} failed")
                 return
@@ -2003,6 +2471,8 @@ class ProgramPanel(QGroupBox):
                               + (f" 1/{rep}..." if rep > 1 else "..."))
 
         elif s.type == 'WAIT_IN':
+            if not self._io_index_ok(s, 'X'):
+                return
             self._wait_step = s
             self._wait_deadline = time.time() + s.timeout_ms / 1000.0
             self._state = 'wait_in'
@@ -2023,13 +2493,31 @@ class ProgramPanel(QGroupBox):
             start_deg = [p * RAD2DEG for p in pts_rad[0]]
             rest_deg = [[p * RAD2DEG for p in pt] for pt in pts_rad[1:]]
             times = ct_seg_times(rest_deg, start_deg, pct)
+            # set C: a long line / wide bend arc plans more waypoints than
+            # one CT block holds. ct_jog_stream used to cut the path short
+            # and report 'done' before the target; it refuses now, so thin
+            # the path here - true endpoint and total time are kept.
+            n_plan = len(rest_deg)
+            rest_deg, times = ct_downsample(rest_deg, times)
+            if len(rest_deg) < n_plan:
+                self.main.log_event('movel_downsample',
+                                    f"{n_plan} -> {len(rest_deg)} waypoints")
             self.main.log_path_points(self.current_step_label(),
                                       [start_deg] + rest_deg, [0.0] + times)
+            # set A: a Run pressed right behind a STOP must not race the
+            # ladder's stop latch - wait (bounded) for it to clear first
+            if not plc.wait_stopped(abort=self._abort):
+                box['msg'] = 'PLC still stopping (stop latch)'
+                box['result'] = 'aborted' if self._abort.is_set() else 'ct'
+                return
             plc.jog_speed(int(round(pct)))     # keep D112 = the same pct
             # on a CT-timeout retry, re-send the whole gate sequence even if
             # the cached mode says it's already armed - a stale/failed gate
             # is the prime suspect for the block never starting.
-            plc.arm_position(force=self._movel_retry > 0)
+            if not plc.arm_position(force=self._movel_retry > 0):
+                box['msg'] = plc.last_error    # alarm / E-stop
+                box['result'] = 'ct'
+                return
             # v3.0: pause -> the worker stalls (feed + timeout clock) while
             # the Pause button holds it; box['moving'] tells _toggle_pause
             # that the CT block is armed, i.e. a pause now needs the
@@ -2038,11 +2526,28 @@ class ProgramPanel(QGroupBox):
                 rest_deg, times, start_deg, self._abort,
                 prefill=PROG_MOVEL_PREFILL, pause=self._pause_plc,
                 on_started=lambda: box.__setitem__('moving', True))
-            box['result'] = res if res in ('done', 'aborted', 'timeout') else 'ct'
-            if box['result'] == 'ct':
-                box['msg'] = 'CT start refused (check servo/gate)'
-            elif box['result'] == 'timeout':
+            if res == 'stopped':
+                # set C: a point load failed while the block was running and
+                # ct_jog_stream sent STOP - say which point and why (the
+                # gate would only say "STOP latch active" now)
+                box['msg'] = ('CT block stopped ('
+                              + (plc.last_error or 'point load failed') + ')')
+                res = 'ct'
+            elif res not in ('done', 'aborted', 'timeout'):
+                # set C: the reason PlcServo recorded comes first (target
+                # outside a limit, Last_Reject code, no ack, ...) - taken
+                # BEFORE the status read below can replace it - then the
+                # gate conditions it does not name already
+                why = plc.last_error
+                ok, missing = plc.ct_arm_ready()
+                parts = ([why] if why else []) + [m for m in missing if m not in why]
+                box['msg'] = ('CT start refused ('
+                              + ("; ".join(parts) or 'check servo/gate') + ')')
+                res = 'ct'
+            elif res == 'timeout':
                 box['msg'] = 'servo never reached the target (CT timeout)'
+            box['result'] = res       # last: the tick acts on 'result' and
+                                       # must find the message already there
         except Exception as e:             # noqa: BLE001
             box['result'] = 'err'
             box['msg'] = str(e)

@@ -1,0 +1,236 @@
+/* pages.b1.css - OWNER: UI implementer B1. Styles of B1's pages (monitor, jog,
+ * io, registers, log, connection); class prefix pg-<page id>-. Every size is a
+ * token of tokens.css (or a multiple of --mm); no tag selectors, no
+ * !important. Where a primitive of the shell has to fill a cell of a page
+ * layout it is addressed as the direct child of a page class (> *), never by
+ * its own class name - the shell may restyle its widgets. */
+
+/* ---- shared patterns (one rule, each page's own class) ---- */
+.pg-jog-why, .pg-io-why, .pg-log-why, .pg-connection-why {
+  margin: 0; min-height: 1.25em; font-size: var(--font-small); color: var(--c-warn-fg); overflow-wrap: anywhere;
+}
+
+/* ================================ monitor ================================ */
+.pg-monitor-root {
+  height: 100%; overflow: auto; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 0 calc(2 * var(--gap));
+}
+.pg-monitor-col { min-width: 0; display: flex; flex-direction: column; }
+.pg-monitor-col--values { flex: 3 1 calc(62 * var(--mm)); }
+.pg-monitor-col--flags { flex: 2 1 calc(44 * var(--mm)); }
+.pg-monitor-joints { display: flex; flex-direction: column; gap: var(--gap-s); }
+.pg-monitor-jrow {
+  display: grid; align-items: center; gap: var(--gap-s);
+  grid-template-columns: calc(6 * var(--mm)) calc(8 * var(--mm)) minmax(calc(12 * var(--mm)), 1fr) calc(8 * var(--mm)) calc(21 * var(--mm));
+}
+.pg-monitor-root--narrow .pg-monitor-jrow {
+  grid-template-columns: calc(6 * var(--mm)) minmax(calc(12 * var(--mm)), 1fr) calc(21 * var(--mm));
+}
+.pg-monitor-root--narrow .pg-monitor-jlim { display: none; }
+.pg-monitor-jname { font-weight: 600; }
+.pg-monitor-jlim { font-size: var(--font-small); color: var(--c-text-dim); font-family: var(--font-mono); white-space: nowrap; }
+.pg-monitor-jlim--lo { text-align: right; }
+.pg-monitor-jval { justify-self: end; white-space: nowrap; }
+.pg-monitor-bar {
+  position: relative; height: calc(3.2 * var(--mm)); overflow: hidden;
+  background: var(--c-surface-2); border: var(--border) solid var(--c-border); border-radius: var(--gap-s);
+}
+.pg-monitor-bar-warn, .pg-monitor-bar-hit, .pg-monitor-bar-zero, .pg-monitor-bar-mark { position: absolute; top: 0; bottom: 0; }
+/* the zones are drawn at least this wide: 5 deg of a 720 deg axis would be a hair line */
+.pg-monitor-bar-warn { width: var(--w); min-width: calc(1.6 * var(--mm)); background: var(--c-zone-1); opacity: 0.6; }
+.pg-monitor-bar-hit { width: var(--w); min-width: calc(0.8 * var(--mm)); background: var(--c-zone-2); }
+.pg-monitor-bar--lo { left: 0; }
+.pg-monitor-bar--hi { right: 0; }
+.pg-monitor-bar-zero { left: var(--pos); width: var(--border); background: var(--c-text-dim); opacity: 0.7; }
+.pg-monitor-bar-mark {
+  left: clamp(calc(0.6 * var(--mm)), var(--pos), calc(100% - 0.6 * var(--mm)));
+  width: calc(1.2 * var(--mm)); margin-left: calc(-0.6 * var(--mm));
+  background: var(--c-text); border: var(--border) solid var(--c-bg); border-radius: var(--gap-s);
+}
+.pg-monitor-pose { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(27 * var(--mm)), 1fr)); gap: var(--gap-s) var(--gap); }
+.pg-monitor-posecell { white-space: nowrap; }
+.pg-monitor-flags { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(22 * var(--mm)), 1fr)); gap: var(--gap-s) var(--gap); }
+.pg-monitor-flag { display: flex; align-items: center; font-size: var(--font-small); line-height: 1.15; min-width: 0; overflow-wrap: anywhere; }
+.pg-monitor-flag > * { min-width: 0; white-space: normal; }
+.pg-monitor-notes { display: flex; flex-direction: column; gap: var(--gap-s); margin-top: var(--gap-s); }
+.pg-monitor-badges { display: inline-flex; flex-wrap: wrap; gap: var(--gap-s); }
+.pg-monitor-note { margin: 0; font-size: var(--font-small); color: var(--c-text-dim); overflow-wrap: anywhere; }
+.pg-monitor-note--error { color: var(--c-error); font-weight: 600; }
+
+/* ================================== jog ================================== */
+/* The HELD buttons stand at the outer edge of the page box, which is the edge
+ * of the screen (user feedback: buttons in the middle of the screen are hard
+ * to press while holding the panel): [controls | read-out | - | +] with the
+ * pad at the right edge, or - device setting "jog side: left", root class
+ * --left - [- | + | read-out | controls] with the pad at the left edge. The
+ * controls come first in the document, so in a narrow box they wrap ABOVE the
+ * pad, which keeps its edge (auto margin). The pad is six rows of exactly
+ * --jog-btn-min (79.5 mm) and two button columns of a FIXED width: with the
+ * 3 mm of padding around the panel the outer column ends 3 mm from the screen
+ * edge and the inner one 23.5 mm (targets: <= 5 mm and <= 25 mm, measured by
+ * scripts/check_web_browser.py). */
+.pg-jog-root {
+  --pg-jog-btn-w: calc(19 * var(--mm));
+  height: 100%; overflow: auto; display: flex; flex-flow: row wrap; align-content: flex-start; gap: var(--gap);
+}
+.pg-jog-root--left { flex-direction: row-reverse; }
+.pg-jog-side { flex: 2 1 calc(44 * var(--mm)); min-width: 0; display: flex; flex-direction: column; gap: var(--gap); }
+.pg-jog-main { flex: 3 1 calc(42 * var(--mm)); min-width: 0; }
+.pg-jog-main--pad { flex: 0 0 auto; margin-left: auto; }
+.pg-jog-root--left > .pg-jog-main--pad { margin-left: 0; margin-right: auto; }
+.pg-jog-modes { min-width: 0; }
+.pg-jog-grid {
+  display: grid; gap: var(--gap); grid-auto-rows: var(--jog-btn-min); justify-content: end;
+  grid-template-columns: minmax(calc(15 * var(--mm)), auto) var(--pg-jog-btn-w) var(--pg-jog-btn-w);
+}
+.pg-jog-root--left .pg-jog-grid {
+  justify-content: start;
+  grid-template-columns: var(--pg-jog-btn-w) var(--pg-jog-btn-w) minmax(calc(15 * var(--mm)), auto);
+}
+.pg-jog-grid > * { font-size: var(--font-large); font-weight: 600; }
+/* the buttons of a narrow grid (12 mm wide) keep room for "Rx +" in the large font */
+.pg-jog-grid > :not(.pg-jog-cell) { padding-left: var(--gap-s); padding-right: var(--gap-s); }
+.pg-jog-cell { display: flex; flex-direction: column; justify-content: center; min-width: 0; line-height: 1.15; }
+.pg-jog-name { font-size: var(--font-small); font-weight: 600; color: var(--c-text-dim); white-space: nowrap; }
+.pg-jog-val { font-family: var(--font-mono); font-size: var(--font-body); font-weight: 400; white-space: nowrap; }
+.pg-jog-val--z1 { color: var(--c-zone-1); }
+.pg-jog-val--z2 { color: var(--c-zone-2); }
+.pg-jog-unit { margin-left: var(--gap-s); font-family: var(--font-family); font-size: var(--font-small); color: var(--c-text-dim); }
+.pg-jog-field { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-s) var(--gap); min-width: 0; }
+.pg-jog-label { min-width: calc(11 * var(--mm)); font-size: var(--font-small); color: var(--c-text-dim); }
+.pg-jog-seg { display: flex; flex-wrap: wrap; gap: var(--gap); }
+.pg-jog-seg--modes > * { flex: 1 1 auto; }
+.pg-jog-hint { margin: 0; font-size: var(--font-small); color: var(--c-text-dim); }
+.pg-jog-status { display: flex; flex-direction: column; min-width: 0; }
+.pg-jog-line { margin: 0; min-height: 1.25em; font-size: var(--font-small); overflow-wrap: anywhere; }
+.pg-jog-line--warn { color: var(--c-warn-fg); }
+.pg-jog-line--error { color: var(--c-error); }
+.pg-jog-actions { display: flex; flex-wrap: wrap; gap: var(--gap); }
+.pg-jog-actions > * { flex: 1 1 auto; }
+.pg-jog-readout { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: var(--gap-s) var(--gap); }
+.pg-jog-readout .pg-jog-label { min-width: 0; }
+.pg-jog-readout .pg-jog-val { white-space: normal; overflow-wrap: anywhere; }
+/* go-to and bend: name | entry | live value; the first row holds the column heads */
+.pg-jog-form {
+  display: grid; align-items: center; gap: var(--gap);
+  grid-template-columns: auto minmax(calc(24 * var(--mm)), 1fr) auto;
+  grid-template-rows: auto; grid-auto-rows: minmax(var(--btn-min), auto);
+}
+.pg-jog-form--two { grid-template-columns: auto minmax(calc(24 * var(--mm)), 1fr); grid-template-rows: none; }
+.pg-jog-head { font-size: var(--font-small); color: var(--c-text-dim); }
+.pg-jog-form .pg-jog-val { font-size: var(--font-small); }
+.pg-jog-entry { display: grid; min-width: 0; padding-left: var(--gap-s); border-left: calc(0.75 * var(--mm)) solid transparent; }
+.pg-jog-entry--set { border-left-color: var(--c-accent); }
+.pg-jog-entry > * { width: 100%; min-width: 0; font-family: var(--font-mono); }
+.pg-jog-wide { grid-column: 1 / -1; min-width: 0; }
+/* the pivot select fills its row and never grows out of it (it would cover the mode buttons beside the
+ * form): a long entry - a point name is up to 200 bytes - wraps inside the button instead */
+.pg-jog-wide > * { display: flex; width: 100%; min-width: 0; }
+.pg-jog-wide > * > :last-child {
+  flex: 1 1 0; min-width: 0; white-space: normal; overflow-wrap: anywhere;
+  padding-top: var(--gap-s); padding-bottom: var(--gap-s);
+}
+
+/* =================================== io =================================== */
+/* the draft's I/O screen: info line on top, INPUTS | OUTPUTS panels side by side (stacked when narrow),
+ * each a grid of rows filled column first; a row = mono name + ON / OFF pill */
+.pg-io-root { height: 100%; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--gap); }
+.pg-io-top { flex: none; display: flex; align-items: center; gap: var(--gap); min-width: 0; }   /* as high as its text (a button in it keeps its 9 mm) */
+.pg-io-info { flex: 1 1 0; min-width: 0; margin: 0; font-size: var(--font-body); font-weight: 600; overflow-wrap: anywhere; }
+.pg-io-hint { color: var(--c-text-dim); }
+.pg-io-panels { flex: 1 1 auto; min-height: 0; display: flex; gap: var(--gap); }
+.pg-io-root--stack .pg-io-panels { flex-direction: column; }
+.pg-io-panel { flex: 1 1 0; min-width: 0; min-height: 0; overflow: hidden; }
+.pg-io-root--stack .pg-io-panel { flex: 1 1 auto; }
+.pg-io-title { margin: 0; min-width: 0; font-size: var(--font-head); font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em; }
+.pg-io-grid {
+  flex: 1 1 auto; min-height: 0; display: grid; gap: var(--gap); padding: var(--gap);
+  grid-auto-flow: column;
+  grid-template-columns: repeat(var(--pg-io-cols, 2), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--pg-io-rows, 8), minmax(var(--btn-min), 1fr));
+}
+.pg-io-grid--stale { opacity: 0.55; }
+/* a row: the draft's .b face; inputs have the thin outline (not a button), outputs are buttons */
+.pg-io-x {
+  display: flex; align-items: center; gap: calc(1.36 * var(--mm)); min-width: 0; min-height: var(--btn-min);
+  padding: 0 calc(1.36 * var(--mm)); white-space: nowrap; overflow: hidden;
+  background: var(--c-btn); color: var(--c-btn-text);
+  border: var(--border-thin) solid var(--c-line); border-radius: var(--radius);
+}
+.pg-io-y { display: grid; min-width: 0; }
+/* outputs are finger targets: >= 9 mm high, as wide as the cell */
+.pg-io-y > * {
+  width: 100%; min-width: 0; min-height: var(--btn-min); padding: 0 calc(1.36 * var(--mm));
+  justify-content: space-between; gap: calc(1.36 * var(--mm)); text-align: left;
+}
+.pg-io-id {
+  min-width: calc(6.1 * var(--mm)); overflow: hidden; text-overflow: ellipsis;
+  font-family: var(--font-mono); font-size: var(--font-body); font-weight: 500; font-variant-numeric: tabular-nums;
+}
+.pg-io-pill::before { content: attr(data-text); }
+/* the draft's pills: 15 px mono 600 */
+.pg-io-root .pg-io-pill { font-size: calc(2.55 * var(--mm)); }
+
+/* =============================== registers =============================== */
+.pg-registers-root { height: 100%; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--gap); }
+.pg-registers-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--gap-s) var(--gap); }
+.pg-registers-reject { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--gap-s) var(--gap); min-width: 0; }
+.pg-registers-label { font-size: var(--font-small); color: var(--c-text-dim); }
+.pg-registers-rejtext { font-size: var(--font-small); overflow-wrap: anywhere; }
+.pg-registers-rejtext--bad { color: var(--c-error); font-weight: 600; }
+.pg-registers-status { margin: 0; font-size: var(--font-small); color: var(--c-text-dim); }
+.pg-registers-status--warn { color: var(--c-warn-fg); }
+.pg-registers-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gap); }
+.pg-registers-groups { display: flex; flex-wrap: wrap; gap: var(--gap); }
+.pg-registers-table { flex: 1 1 0; min-height: calc(24 * var(--mm)); display: flex; flex-direction: column; }
+.pg-registers-table > * { flex: 1 1 0; min-height: 0; }
+.pg-registers-table--stale { opacity: 0.55; }
+.pg-registers-row--on { color: var(--c-ok); font-weight: 600; }
+.pg-registers-row--bad { color: var(--c-error); font-weight: 600; }
+.pg-registers-two { display: flex; flex-direction: column; }
+.pg-registers-sub { font-size: var(--font-small); color: var(--c-text-dim); }
+
+/* =================================== log ================================== */
+.pg-log-root { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: var(--gap); }
+.pg-log-root--both { flex-direction: row; }
+.pg-log-pane { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--gap); }
+.pg-log-root--both > .pg-log-pane--messages { flex: 3 1 0; }
+.pg-log-root--both > .pg-log-pane--motion { flex: 2 1 0; }
+.pg-log-stack { display: flex; flex-direction: column; gap: var(--gap); }
+.pg-log-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap); }
+.pg-log-seg { display: flex; flex-wrap: wrap; gap: var(--gap); }
+.pg-log-count { font-size: var(--font-small); color: var(--c-text-dim); }
+.pg-log-table { flex: 1 1 0; min-height: calc(18 * var(--mm)); display: flex; flex-direction: column; }
+.pg-log-table > * { flex: 1 1 0; min-height: 0; }
+.pg-log-time { font-family: var(--font-mono); font-size: var(--font-small); color: var(--c-text-dim); white-space: nowrap; }
+.pg-log-text { overflow-wrap: anywhere; }
+.pg-log-row--warn { color: var(--c-warn-fg); }
+.pg-log-row--error { color: var(--c-error); }
+.pg-log-file { display: flex; flex-direction: column; min-width: 0; padding: var(--gap-s) 0; }
+.pg-log-filename { font-size: var(--font-small); overflow-wrap: anywhere; }
+.pg-log-filemeta { font-size: var(--font-small); color: var(--c-text-dim); }
+.pg-log-dl { display: inline-flex; padding: var(--gap-s) 0; }       /* 1.5 mm between the buttons of two rows */
+.pg-log-result { margin: 0; font-size: var(--font-small); overflow-wrap: anywhere; }
+.pg-log-result--error { color: var(--c-error); }
+.pg-log-empty { margin: 0; font-size: var(--font-small); color: var(--c-text-dim); }
+
+/* =============================== connection =============================== */
+.pg-connection-root {
+  height: 100%; overflow: auto; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 0 calc(2 * var(--gap));
+}
+.pg-connection-col { flex: 1 1 calc(54 * var(--mm)); min-width: 0; display: flex; flex-direction: column; }
+.pg-connection-config { flex: 1 1 100%; min-width: 0; }
+.pg-connection-badges, .pg-connection-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap); }
+.pg-connection-actions > * { flex: 1 1 auto; }
+.pg-connection-line { margin: 0; font-size: var(--font-small); color: var(--c-text-dim); overflow-wrap: anywhere; }
+.pg-connection-line--warn { color: var(--c-warn-fg); }
+.pg-connection-line--error { color: var(--c-error); }
+.pg-connection-stack { display: flex; flex-direction: column; gap: var(--gap); }
+.pg-connection-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap); }
+.pg-connection-form > * { flex: 1 1 auto; justify-content: space-between; }
+.pg-connection-toggle { display: flex; }
+.pg-connection-facts { display: flex; flex-wrap: wrap; gap: 0 calc(2 * var(--gap)); }
+.pg-connection-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(27 * var(--mm)), 1fr)); gap: var(--gap-s) calc(2 * var(--gap)); }
+.pg-connection-stat { display: flex; align-items: baseline; justify-content: space-between; gap: var(--gap); min-width: 0; }
+.pg-connection-statname { font-size: var(--font-small); color: var(--c-text-dim); }
+.pg-connection-statval { font-family: var(--font-mono); white-space: nowrap; }
+.pg-connection-statval--warn { color: var(--c-warn-fg); font-weight: 600; }

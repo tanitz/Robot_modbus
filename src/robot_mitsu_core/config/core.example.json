@@ -1,0 +1,121 @@
+// robot_mitsu_core - example configuration (JSON with // comments allowed).
+// Every key is optional; the values below are the built-in defaults.
+// Start the core with:  robot_mitsu_core --config /path/to/core.json
+// An unknown key or a value of the wrong type is an ERROR at start-up.
+//
+// PRECEDENCE (lowest first):
+//   built-in defaults  <  this file  <  <data_dir>/settings.json  <  command line
+// settings.json is written by the UI (Connection / Settings page) and holds
+//   plc.ip, plc.port, plc.unit_id, plc.auto_connect, plc.servo_max_dps,
+//   motion.default_speed_pct, motion.cart_speed_mms_default.
+// Once it exists, its values WIN over this file: changing "plc.ip" here has
+// no effect until the address is changed on the Connection page (or
+// settings.json is deleted). The core prints the PLC address it will use and
+// where it comes from at start-up ("robot_mitsu_core: PLC 192.168.3.250:502
+// unit 1 (from ...)") and shows a notice in the UI whenever settings.json
+// overrides a value of this file.
+{
+  "plc": {
+    "ip": "192.168.3.250",          // FX5U address
+    "port": 502,
+    "unit_id": 1,
+    "auto_connect": false,          // connect at start-up
+    // true = the servo runs opposite to the URDF for that joint (J1..J6)
+    "invert": [false, true, false, true, true, true],
+    // 100/3: 100 % reference speed for CT pacing (deg/s per axis). 1..100 as the old GUI's
+    // "CT max spd"; the real ceiling is the module's [Pr.8] speed limit.
+    "servo_max_dps": 33.333333333333336,
+    "connect_timeout_ms": 1000,
+    "response_timeout_ms": 300,
+    "status_period_ms": 10,         // cyclic read of D200-D221
+    "status_period_busy_ms": 20,    // ... while a CT handshake is using the link
+    "heartbeat_period_ms": 50,      // D122; the ladder trips after ~500 ms without a change
+    "lost_after_ms": 300,           // no status for this long -> FAULT (PLC lost)
+    // The PLC scan counter D220 not advancing for this long while the PLC still answers
+    // (CPU in STOP / hung) -> FAULT "plc_frozen", handled like a lost link. 0 = check off
+    // (only for a ladder whose D220 is not mapped); else 100..10000.
+    "scan_frozen_ms": 300,
+    "ack_trip_on_connect": true,    // acknowledge the watchdog trip latched while no PC was connected
+    "ct_single_write": true,        // CT command as ONE write of D150-D179 (false: Ct_Seq last, as the old GUI)
+    "ct_shape_zero_travel": true    // a CT axis stops at its own last moving point (OPEN_ISSUES PL1; false: the old GUI's shape)
+  },
+
+  "sim": {
+    "enabled": false,               // true (or --sim): talk to robot_mitsu_plcsim instead of the FX5U
+    "host": "127.0.0.1",
+    "port": 1502,
+    "unit_id": 1
+  },
+
+  "server": {
+    // An IP address. Anything but a loopback IP (also 0.0.0.0, :: and host names)
+    // REQUIRES at least one account in users_file AND tls (or allow_insecure_remote).
+    "listen_address": "127.0.0.1",
+    "port": 8080,
+    "tls": false,
+    "tls_cert": "",                 // PEM certificate chain
+    "tls_key": "",                  // PEM private key
+    "allow_insecure_remote": false, // true: listen beyond loopback WITHOUT TLS (passwords in clear text; the UI warns)
+    "users_file": "",               // "" = ~/.config/robot_mitsu_core/users.json   (manage with robot_mitsu_passwd)
+    // Role of loopback clients without a login: none | viewer | operator | engineer.
+    // Use "none" whenever a reverse proxy / SSH forward / container port map is in
+    // front of the core: behind one, EVERY client looks like a loopback client.
+    "local_role": "operator",
+    "web_root": "",                 // "" = <share>/robot_mitsu_core/web
+    "hostnames": "",                // CSV of DNS names the UI is opened with, e.g. "panel.local" (IP addresses and localhost need no entry)
+    "extra_origins": "",            // CSV of additional allowed Origin values
+    "session_ttl_s": 43200,
+    "session_idle_s": 1800,         // a session ends after this long without user activity
+    "threads": 2,                   // I/O threads
+    "command_threads": 4,           // threads that execute commands (STOP has its own lane)
+    "max_clients": 16,              // WebSockets in total (4 of them reserved for loopback clients)
+    "max_clients_per_user": 4,
+    "audit_keep_days": 90           // daily audit files kept (0 = all)
+  },
+
+  "paths": {
+    "data_dir": "~/Robot_mitsu",    // programs/, variable/, logs/, motion_logs/, settings.json
+    "programs_dir": "",             // "" = <data_dir>/programs
+    "variable_dir": "",             // "" = <data_dir>/variable
+    "logs_dir": "",                 // "" = <data_dir>/logs
+    "motion_logs_dir": "",          // "" = <data_dir>/motion_logs
+    "urdf_file": "",                // "" = robot_mitsu_description/urdf/robot_mitsu_szgh_2.urdf
+    "meshes_dir": ""                // "" = robot_mitsu_description/meshes
+  },
+
+  "motion": {
+    "default_speed_pct": 30,
+    "max_speed_pct": 100,
+    "cart_speed_mms_default": 50.0,
+    "cart_speed_mms_max": 250.0,    // hard cap 250 mm/s (manual reduced speed)
+    "bend_speed_dps_default": 5.0,
+    "bend_speed_dps_max": 15.0,
+    "jog_keepalive_timeout_ms": 300,
+    "movel_prefill": 12,
+    "cart_jog_prefill": 6,
+    "motion_log_rate_hz": 25,
+    "motion_log_keep": 100,         // saved motion-log sessions kept (0 = all)
+    "motion_log_max_mb": 500,       // saved motion logs in total; the oldest sessions are deleted above it (0 = no size cap)
+    "motion_log_max_minutes": 120   // a recording stops and saves itself after this long (0 = only the 2,000,000-row limit)
+  },
+
+  "app": {
+    // What happens to a RUNNING PROGRAM / GO-TO when the client that holds the
+    // control token disconnects (browser closed, network gone, kicked):
+    //   "continue"  it keeps running (anyone can still press STOP)   <- default
+    //   "pause"     a running program is paused; a go-to / bend is stopped
+    //   "stop"      everything is stopped
+    // A jog always stops with the control, whatever is set here.
+    "on_control_lost": "continue"
+  },
+
+  "ros": {
+    "node_name": "robot_mitsu_core",
+    "joint_state_rate_hz": 50.0,
+    "cartesian_timeout_ms": 10000,
+    "ik_timeout_ms": 2000,
+    "fk_timeout_ms": 1000
+  },
+
+  "state_rate_hz": 20
+}

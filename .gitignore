@@ -20,3 +20,17 @@ __pycache__/
 .vscode/
 *.swp
 .DS_Store
+
+# Runtime data written by robot_mitsu_core (data_dir = ~/Robot_mitsu): logs, motion logs, device settings
+/logs/
+/settings.json
+*.bak
+*.tmp
+
+# Local tool settings (per machine)
+.claude/settings.local.json
+
+# Secrets that live outside the repo - never commit them if copied in by mistake
+users.json
+*.pem
+*.key

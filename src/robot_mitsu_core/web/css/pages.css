@@ -1,0 +1,6 @@
+/* pages.css - FROZEN (integrator). B1 edits pages.b1.css, B2 edits pages.b2.css.
+ * Use only the tokens of tokens.css and the primitives of ui.css; class
+ * names are prefixed "pg-<page id>-". */
+@import url("pages.b1.css");
+@import url("pages.b2.css");
+@import url("pages.teach.css");

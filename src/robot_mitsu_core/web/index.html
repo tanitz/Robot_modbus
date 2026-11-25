@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="color-scheme" content="dark light">
+  <title>Robot Mitsu</title>
+  <!-- OWNER: UI implementer A (shell). No CDN, no inline script, no build step.
+       Everything is a static ES module under js/ and vendor/ (docs/WEB.md). -->
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/ui.css">
+  <link rel="stylesheet" href="css/shell.css">
+  <link rel="stylesheet" href="css/pages.css">
+  <link rel="modulepreload" href="vendor/preact/htm-preact-standalone.module.js">
+</head>
+<body>
+  <div id="app" class="app-root">
+    <noscript>This user interface needs JavaScript.</noscript>
+    <div class="boot-msg" id="boot-msg">Loading…</div>
+  </div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

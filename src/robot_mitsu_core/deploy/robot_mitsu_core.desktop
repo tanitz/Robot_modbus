@@ -1,0 +1,18 @@
+# robot_mitsu_core.desktop - autostart entry of the NEW control system.
+#
+# NOT INSTALLED: this file only lies in the source tree. To use it:
+#   1. disable the old autostart first (docs/HANDOVER_TH.md, "SWITCH-OVER"):
+#      the old GUI and the new core must never run at the same time;
+#   2. cp ~/Robot_mitsu/src/robot_mitsu_core/deploy/robot_mitsu_core.desktop ~/.config/autostart/
+#   3. set X-GNOME-Autostart-enabled=true in the COPY.
+# The terminal window stays open: it shows the log, and Ctrl-C in it stops the
+# whole system in order.
+[Desktop Entry]
+Type=Application
+Name=Robot Mitsu Core (new system)
+Comment=Start robot_mitsu_core (real PLC) and the panel UI
+Exec=bash -c "sleep 8 && gnome-terminal --title=robot_mitsu_core -- bash -c '\\$HOME/Robot_mitsu/src/robot_mitsu_core/deploy/start_robot_mitsu_core.sh; echo; echo robot_mitsu_core has ended - press Enter to close; read'"
+Terminal=false
+Hidden=false
+NoDisplay=false
+X-GNOME-Autostart-enabled=false

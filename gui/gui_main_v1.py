@@ -917,9 +917,14 @@ def main():
     pal.setColor(QPalette.Base, QColor('#ffffff'))
     app.setPalette(pal)
     win = MainWindowV1(node)
+    gm.install_safe_excepthook(win, app)  # set A: uncaught exception -> safe stop
+    gm.install_signal_quit(app)           # set A: SIGHUP/SIGTERM -> quit -> safe stop
     win.showMaximized()
     code = app.exec_()
 
+    # set A: closeEvent (inherited) already stopped on a normal quit; repeat
+    # for app.quit()/signal exits that skip the close event
+    win._safe_stop(ui=False)
     if win.plc is not None and win.plc.connected:
         win.plc.disconnect()
     executor.shutdown()
