@@ -201,6 +201,7 @@ function JointMode({ ctx, mode }) {
       <p class="pg-jog-hint">${t('page.jog.joint_hint')}</p>
       <${JogStatus} ctx=${ctx} />
       <${Why} ctx=${ctx} cmd="jog.joint.start" ok=${selCanJog} cls="pg-jog-why" />
+      <${ctx.ui.ViewSlot} className="pg-jog-view" />
     </div>
     <div class="pg-jog-main pg-jog-main--pad"><${JointPad} ctx=${ctx} /></div>`;
 }
@@ -337,6 +338,7 @@ function CartMode({ ctx, mode }) {
       <p class="pg-jog-hint">${t('page.jog.cart_hint')}</p>
       <${JogStatus} ctx=${ctx} />
       <${Why} ctx=${ctx} cmd="jog.cart.start" ok=${selCanJog} cls="pg-jog-why" />
+      <${ctx.ui.ViewSlot} className="pg-jog-view" />
     </div>
     <div class="pg-jog-main pg-jog-main--pad"><${CartPad} ctx=${ctx} jog=${jog} /></div>`;
 }

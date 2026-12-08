@@ -74,6 +74,9 @@
 }
 .pg-jog-root--left { flex-direction: row-reverse; }
 .pg-jog-side { flex: 2 1 calc(44 * var(--mm)); min-width: 0; display: flex; flex-direction: column; gap: var(--gap); }
+/* 2026-12-08: the 3D view fills the rest of the side column (TEACH view 3: 3D + jog) */
+.pg-jog-view { flex: 1 1 calc(20 * var(--mm)); min-height: calc(20 * var(--mm)); }
+.pg-jog-side:has(> .pg-jog-view) { min-height: 100%; }   /* down to the bottom of the page */
 .pg-jog-main { flex: 3 1 calc(42 * var(--mm)); min-width: 0; }
 .pg-jog-main--pad { flex: 0 0 auto; margin-left: auto; }
 .pg-jog-root--left > .pg-jog-main--pad { margin-left: 0; margin-right: auto; }
