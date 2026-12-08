@@ -71,7 +71,9 @@
 .pg-program-page--side .pg-program-recspeed .ui-field__label {
   position: absolute; z-index: 1; left: var(--gap); top: var(--gap-s); pointer-events: none; line-height: 1;
 }
-.pg-program-page--side .pg-program-recspeed .ui-field__value { align-items: flex-end; padding-bottom: var(--gap-s); }
+.pg-program-page--side .pg-program-recspeed .ui-field__label { right: var(--gap); text-align: center; }
+/* the value: centred in the key, a little below the middle so it clears the label */
+.pg-program-page--side .pg-program-recspeed .ui-field__value { justify-content: center; align-items: center; text-align: center; padding-top: calc(2.4 * var(--mm)); }
 /* Open / Save / Save as: one width */
 .pg-program-file > .ui-btn { min-width: calc(19 * var(--mm)); }
 

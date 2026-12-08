@@ -200,17 +200,17 @@ export default async function runB2Selftest() {
       store.setIn('ui', { speedPct: 5, selectedRows: [] }); await sleep(200);
       const field = prog.querySelector('.pg-program-recspeed');
       const near = () => {
-        const a = field.getBoundingClientRect(), b = recBtn('● Rec L').getBoundingClientRect();
+        const a = field.getBoundingClientRect(), b = recBtn('● Mov L').getBoundingClientRect();
         const mmPx = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--mm')) || 3.78;
         return Math.hypot(Math.max(0, Math.max(a.left, b.left) - Math.min(a.right, b.right)), Math.max(0, Math.max(a.top, b.top) - Math.min(a.bottom, b.bottom))) / mmPx;
       };
       check('record speed: shown beside Rec J / Rec L, 50 % by default', !!field && /50/.test(txt(field)) && near() < 4, [field && txt(field), field && near()]);
-      let rec = await recorded('● Rec J');
+      let rec = await recorded('● Mov J');
       let last = store.get().program.steps[store.get().program.steps.length - 1];
       check('record speed: Rec J stamps 50 % although the action bar is at 5 %', rec && !rec.error && rec.args.speed_pct === 50 && last.type === 'MOVEJ' && last.speed_pct === 50, [rec, last]);
       store.setIn('ui', { program_rec_speed: 35 }); await sleep(200);
       check('record speed: the field follows ui.program_rec_speed', /35/.test(txt(field)), txt(field));
-      rec = await recorded('● Rec L');
+      rec = await recorded('● Mov L');
       last = store.get().program.steps[store.get().program.steps.length - 1];
       check('record speed: Rec L stamps the changed record speed', rec && !rec.error && rec.args.speed_pct === 35 && last.type === 'MOVEL' && last.speed_pct === 35, [rec, last]);
       // Add: the editor starts from the record speed
