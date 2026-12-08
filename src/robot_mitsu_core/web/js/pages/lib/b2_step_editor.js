@@ -158,8 +158,8 @@ export function StepEditor({ ctx, step, isNew = false, rowNumber = 0, labels = [
         ${['rx', 'ry', 'rz'].map((a, i) => vecField('rpy_deg', i, t(`page.program.axis_${a}`), -180, 180, 2,
                                                     t('page.program.unit_deg'), poseLocked))}
       </div>
-      <div class="pg-program-ed-row">
-        <span class="pg-program-ed-cap pg-program-ed-cap--inline">${t('page.program.ed_offset')}</span>
+      <div class="pg-program-ed-grid">
+        <span class="pg-program-ed-cap pg-program-ed-span2">${t('page.program.ed_offset')}</span>
         <${Select} label=${t('page.program.ed_frame')} value=${w.off_frame} disabled=${ro}
             options=${[{ value: 'world', label: t('page.program.frame_world') }, { value: 'tool', label: t('page.program.frame_tool') }]}
             onChange=${(v) => set({ off_frame: v })} />
@@ -265,7 +265,7 @@ export function StepEditor({ ctx, step, isNew = false, rowNumber = 0, labels = [
   return html`<div class=${`pg-program-ed pg-program-ed--${type}`} data-step-type=${type}>
     <div class="pg-program-ed-title">${title}</div>
     <div class="pg-program-ed-body ui-scroll">
-      <div class="pg-program-ed-row">
+      <div class="pg-program-ed-grid pg-program-ed-head">
         <${TextField} label=${type === 'COMMENT' ? t('page.program.ed_text') : t('page.program.ed_name')} value=${w.name}
             maxLength=${NAME_MAX} disabled=${ro} onChange=${(v) => set({ name: v })} />
         ${head}

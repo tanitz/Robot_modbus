@@ -57,13 +57,23 @@
 .pg-program-extra { color: var(--c-text-dim); font-size: var(--font-small); }
 
 .pg-program-tools { grid-area: tools; display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap); min-width: 0; }
+/* 2026-12-08: two EQUAL columns and equal rows - every key of the column has one size */
 .pg-program-page--side .pg-program-tools {
-  display: grid; grid-template-columns: repeat(2, auto); align-content: start; align-items: stretch;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: var(--jog-btn-min);
+  align-content: start; align-items: stretch;
 }
+.pg-program-page--side .pg-program-tools .ui-btn { width: 100%; height: 100%; min-width: 0; }
 .pg-program-tool--wide { display: grid; }
 /* the record speed: beside Rec J / Rec L. In the side column it is one cell: its label over its value */
 .pg-program-recspeed { display: flex; align-items: center; min-width: 0; }
-.pg-program-page--side .pg-program-recspeed > * { display: flex; flex-direction: column; align-items: stretch; gap: 0; width: 100%; }
+/* (the label sits INSIDE the value key, top left, so the cell is as high as every other key) */
+.pg-program-page--side .pg-program-recspeed > * { position: relative; display: flex; width: 100%; height: 100%; }
+.pg-program-page--side .pg-program-recspeed .ui-field__label {
+  position: absolute; z-index: 1; left: var(--gap); top: var(--gap-s); pointer-events: none; line-height: 1;
+}
+.pg-program-page--side .pg-program-recspeed .ui-field__value { align-items: flex-end; padding-bottom: var(--gap-s); }
+/* Open / Save / Save as: one width */
+.pg-program-file > .ui-btn { min-width: calc(19 * var(--mm)); }
 
 .pg-program-foot { grid-area: foot; display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap); min-width: 0; }
 .pg-program-status {
@@ -87,11 +97,17 @@
 .pg-program-ed-title { font-weight: 700; font-size: var(--font-body); overflow-wrap: anywhere; }
 .pg-program-ed-body { display: flex; flex-direction: column; gap: var(--gap); min-height: 0; min-width: 0; padding-right: var(--gap-s); }
 .pg-program-ed-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap); min-width: 0; }
+/* 2026-12-08: every field row of the step editor is the same 3-column grid (X Y Z / Rx Ry Rz / J1-J3 /
+ * Name Speed Point), each field fills its column, labels get one width per row -> the boxes line up */
 .pg-program-ed-grid {
-  display: grid; gap: var(--gap); min-width: 0;
-  grid-template-columns: repeat(auto-fill, minmax(calc(32 * var(--mm)), 1fr));
+  display: grid; gap: var(--gap); min-width: 0; align-items: center;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .pg-program-ed-cell { min-width: 0; }
+.pg-program-ed-grid > .ui-field, .pg-program-ed-cell > .ui-field { display: flex; width: 100%; }
+.pg-program-ed-grid .ui-field__label { flex: 0 0 calc(7 * var(--mm)); overflow-wrap: anywhere; }
+.pg-program-ed-grid .ui-field__value { flex: 1 1 0; min-width: 0; }
+.pg-program-ed-span2 { grid-column: span 2; }
 .pg-program-ed-cap { font-size: var(--font-small); font-weight: 600; color: var(--c-text-dim); overflow-wrap: anywhere; }
 .pg-program-ed-cap--inline { flex: 1 1 auto; }
 .pg-program-ed-note { font-size: var(--font-small); color: var(--c-text-dim); overflow-wrap: anywhere; }
