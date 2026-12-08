@@ -18,7 +18,7 @@ import { canSend, hasControl } from '../store.js';
 /** The navigation groups, in key order. A group shows its first page the role may see (or the one it
  *  showed last); a group of several pages gets sub-tabs above the page (app.js). */
 export const NAV = [
-  { id: 'teach', key: 'F1', label: 'nav.teach', pages: ['teach', 'jog', 'program'] },
+  { id: 'teach', key: 'F1', label: 'nav.teach', pages: ['teach', 'program', 'jog'] },
   { id: 'run', key: 'F2', label: 'nav.run', pages: ['run'] },
   { id: 'points', key: 'F3', label: 'nav.points', pages: ['points'] },
   { id: 'io', key: 'F4', label: 'nav.io', pages: ['io'] },
@@ -99,6 +99,10 @@ export function ActionBar({ ctx, pages = [], page = null, onTab }) {
   const go = (g) => {
     const avail = g.pages.filter((id) => ids.includes(id));
     if (!avail.length || !onTab) return;
+    // 2026-12-08: the key of the group that is ALREADY open steps to its next view and wraps round
+    // (F1: program + jog -> program only -> 3D + jog -> ...); from another group it opens the view shown last
+    const here = page ? avail.indexOf(page.id) : -1;
+    if (here >= 0) { if (avail.length > 1) onTab(avail[(here + 1) % avail.length]); return; }
     const last = lastInGroup[g.id];
     onTab(avail.includes(last) ? last : avail[0]);
   };
@@ -122,11 +126,12 @@ export function ActionBar({ ctx, pages = [], page = null, onTab }) {
       : html`<nav class="shell-nav" aria-label=${t('app.title')}>
         ${NAV.map((g) => {
           const on = active && active.id === g.id;
-          const none = !g.pages.some((id) => ids.includes(id));
+          const views = g.pages.filter((id) => ids.includes(id));
+          const none = !views.length;
           return html`<button type="button" key=${g.id} data-nav=${g.id} aria-current=${on ? 'page' : null}
               class=${`ui-btn shell-nav__key${on ? ' shell-nav__key--on' : ''}`} aria-disabled=${none ? 'true' : null}
               title=${none ? t('nav.no_page') : `${g.key} ${t(g.label)}`} onClick=${() => go(g)}>
-            <span class="shell-nav__f">${g.key}</span><span class="shell-nav__label">${t(g.label)}</span></button>`;
+            <span class="shell-nav__f">${g.key}${on && views.length > 1 ? ` · ${views.indexOf(page.id) + 1}/${views.length}` : ''}</span><span class="shell-nav__label">${t(g.label)}</span></button>`;
         })}
       </nav>`}
     <${StopButton} ctx=${ctx} />

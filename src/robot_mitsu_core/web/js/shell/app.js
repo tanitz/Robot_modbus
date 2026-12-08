@@ -196,7 +196,12 @@ export function App({ ctx, pages }) {
   // TEACH in the wide layouts (the approved draft): no sub-tab row above the page - its program panel starts right
   // under the status bar; the page shows the other pages of its group as keys of its own (ctx.nav). The one-column
   // layout keeps the row (the page is a column there and has no room for the keys).
-  const inlineTabs = !!page && page.id === 'teach' && (layout === 'two' || layout === 'three') && group.length > 1;
+  const wide = layout === 'two' || layout === 'three';
+  const inlineTabs = !!page && page.id === 'teach' && wide && group.length > 1;
+  // 2026-12-08: the three views of TEACH (program + jog, program only, 3D + jog) are stepped through with the
+  // F1 key - no sub-tab row above them in the wide layouts (the F1 key shows "1/3")
+  const g0 = page ? navOf(page.id) : null;
+  const noTabs = inlineTabs || (wide && !!g0 && g0.id === 'teach');
   ctx.nav = { inline: inlineTabs, current: page ? page.id : '', group: group.map((p) => ({ id: p.id, title: p.title })), go: setTab };
   return html`
     <${StatusBar} ctx=${ctx} onAccount=${() => dialog.open(AccountDialog, { ctx })}
@@ -205,7 +210,7 @@ export function App({ ctx, pages }) {
       <${Banners} ctx=${ctx} />
       <div class="shell-cols">
         <section class="shell-panel" data-page=${page ? page.id : ''}>
-          ${group.length > 1 && !inlineTabs ? html`<div class="shell-tabs">
+          ${group.length > 1 && !noTabs ? html`<div class="shell-tabs">
             <${Tabs} tabs=${group.map((p) => ({ id: p.id, label: ctx.t(p.title) }))} value=${page ? page.id : ''} onChange=${setTab} />
           </div>` : null}
           <${PageFrame} ctx=${ctx} page=${page} />
